@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   build:
@@ -24,24 +25,13 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Configurar Android SDK existente
+      - name: Configurar Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Instalar componentes Android
         run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-
-          if [ ! -f "$SDKMANAGER" ]; then
-            SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)
-          fi
-
-          if [ -z "$SDKMANAGER" ]; then
-            echo "ERROR: No se encontró sdkmanager"
-            exit 1
-          fi
-
-          yes | "$SDKMANAGER" --licenses || true
-
-          "$SDKMANAGER" --install \
+          yes | sdkmanager --licenses || true
+          sdkmanager \
             "platform-tools" \
             "platforms;android-36" \
             "build-tools;36.0.0"
@@ -64,9 +54,12 @@ jobs:
             gradle --no-daemon assembleDebug
           fi
 
-      - name: Verificar APK
+      - name: Verificar APK y generar SHA256
         run: |
-          APK=$(find app/build/outputs/apk/debug -name "*.apk" -type f | head -n 1)
+          set -e
+
+          APK=$(find app/build/outputs/apk/debug \
+            -type f -name "*.apk" -print -quit)
 
           if [ -z "$APK" ]; then
             echo "ERROR: No se generó APK"
@@ -74,19 +67,42 @@ jobs:
           fi
 
           mkdir -p release
-          cp "$APK" release/M327-PLUS-DEBUG.apk
-          sha256sum release/M327-PLUS-DEBUG.apk > release/SHA256.txt
 
-          ls -lh release/
+          cp "$APK" release/M327-PLUS-DEBUG.apk
+
+          cd release
+
+          sha256sum M327-PLUS-DEBUG.apk > SHA256.txt
+
+          sha256sum -c SHA256.txt
+
+          ls -lh
+
+      - name: Guardar APK como Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: M327-PLUS-DEBUG
+          path: |
+            release/M327-PLUS-DEBUG.apk
+            release/SHA256.txt
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Publicar APK en GitHub Releases
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -e
+
           TAG="m327-plus-build-${GITHUB_RUN_NUMBER}"
 
-          gh release create "$TAG" \
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --title "M327 PLUS Build ${GITHUB_RUN_NUMBER}" \
+              --notes "Compilación automática M327 PLUS"
+          fi
+
+          gh release upload "$TAG" \
             release/M327-PLUS-DEBUG.apk \
             release/SHA256.txt \
-            --title "M327 PLUS Build ${GITHUB_RUN_NUMBER}" \
-            --notes "Compilación automática M327 PLUS"
+            --clobber

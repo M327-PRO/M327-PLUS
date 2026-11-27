@@ -28,6 +28,7 @@ jobs:
       - name: Configurar Android SDK
         run: |
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
 
@@ -45,27 +46,51 @@ jobs:
 
       - name: Verificar proyecto
         run: |
+          echo "Directorio:"
+          pwd
+
+          echo "Archivos:"
+          ls -la
+
           test -f settings.gradle.kts || test -f settings.gradle
           test -f app/src/main/AndroidManifest.xml
 
+          echo "Proyecto validado."
+
       - name: Compilar aplicación
         run: |
-          chmod +x gradlew
-          ./gradlew --no-daemon assembleDebug
+          if [ -f gradlew ]; then
+            chmod +x gradlew
+            ./gradlew --no-daemon assembleDebug
+
+          elif command -v gradle >/dev/null 2>&1; then
+            gradle --no-daemon assembleDebug
+
+          else
+            echo "ERROR: No existe Gradle ni gradlew."
+            exit 1
+          fi
 
       - name: Verificar APK
         run: |
           mkdir -p output
 
-          APK=$(find app/build/outputs/apk/debug \
-            -name '*.apk' -type f | head -n 1)
+          APK=$(find . \
+            -type f \
+            -path '*/build/outputs/apk/debug/*.apk' \
+            | head -n 1)
 
-          test -n "$APK"
+          if [ -z "$APK" ]; then
+            echo "ERROR: No se encontró APK."
+            exit 1
+          fi
 
           cp "$APK" output/M327-PLUS.apk
 
           cd output
           sha256sum M327-PLUS.apk > SHA256.txt
+
+          ls -lh
 
       - name: Publicar APK en GitHub Releases
         env:
@@ -76,5 +101,5 @@ jobs:
           gh release create "$TAG" \
             output/M327-PLUS.apk \
             output/SHA256.txt \
-            --title "M327 PLUS ${TAG}" \
-            --notes "Compilación automática de M327 PLUS."
+            --title "M327 PLUS $TAG" \
+            --notes "Compilación automática M327 PLUS."

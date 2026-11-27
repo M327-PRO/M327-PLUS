@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -25,17 +25,21 @@ jobs:
           java-version: '17'
 
       - name: Instalar Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Instalar componentes Android
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+          yes | sdkmanager --licenses
 
       - name: Configurar Gradle
         uses: gradle/actions/setup-gradle@v4
 
       - name: Verificar proyecto
         run: |
-          ls -la
-          test -f settings.gradle.kts || test -f settings.gradle
+          test -f settings.gradle.kts -o -f settings.gradle
+          test -f app/build.gradle.kts -o -f app/build.gradle
+          test -f app/src/main/AndroidManifest.xml
 
       - name: Compilar aplicación
         run: |
@@ -46,10 +50,36 @@ jobs:
             gradle --no-daemon assembleDebug
           fi
 
-      - name: Guardar APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: M327-PLUS-APK
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          retention-days: 14
+      - name: Verificar APK
+        id: apk
+        run: |
+          APK=$(find app/build/outputs/apk/debug -name "*.apk" -type f | head -n 1)
+
+          if [ -z "$APK" ]; then
+            echo "ERROR: No se generó la APK"
+            exit 1
+          fi
+
+          mkdir -p release
+          cp "$APK" release/M327-PLUS-DEBUG.apk
+
+          sha256sum release/M327-PLUS-DEBUG.apk > release/SHA256.txt
+
+          echo "APK generada correctamente"
+          ls -lh release/
+
+      - name: Publicar APK en GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="m327-plus-build-${GITHUB_RUN_NUMBER}"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release/M327-PLUS-DEBUG.apk release/SHA256.txt --clobber
+          else
+            gh release create "$TAG" \
+              release/M327-PLUS-DEBUG.apk \
+              release/SHA256.txt \
+              --title "M327 PLUS Build ${GITHUB_RUN_NUMBER}" \
+              --notes "Compilación automática de M327 PLUS."
+          fi

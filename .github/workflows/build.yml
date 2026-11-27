@@ -4,11 +4,10 @@ on:
   push:
     branches:
       - main
-
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -17,37 +16,22 @@ jobs:
     timeout-minutes: 60
 
     steps:
-
-      # 1. Descargar proyecto
       - name: Descargar repositorio
         uses: actions/checkout@v4
 
-      # 2. Configurar Java
       - name: Configurar Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      # 3. Configurar Android SDK
       - name: Configurar Android SDK
         run: |
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
 
-          echo "Buscando Android SDK..."
-
-          SDKMANAGER=$(find "$SDK_ROOT" \
-            -type f -name sdkmanager 2>/dev/null | head -n 1)
-
-          if [ -z "$SDKMANAGER" ]; then
-            echo "ERROR: No se encontró sdkmanager"
-            exit 1
-          fi
-
-          echo "SDK encontrado: $SDKMANAGER"
+          SDKMANAGER=$(find "$SDK_ROOT" -type f -name sdkmanager | head -n 1)
 
           yes | "$SDKMANAGER" --licenses || true
 
@@ -56,67 +40,41 @@ jobs:
             "platforms;android-36" \
             "build-tools;36.0.0"
 
-      # 4. Configurar Gradle
       - name: Configurar Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      # 5. Verificar proyecto
       - name: Verificar proyecto
         run: |
-          echo "Verificando estructura..."
-
-          test -f settings.gradle.kts || \
-          test -f settings.gradle
-
-          test -f app/build.gradle.kts || \
-          test -f app/build.gradle
-
+          test -f settings.gradle.kts || test -f settings.gradle
           test -f app/src/main/AndroidManifest.xml
 
-          echo "Proyecto validado."
-
-      # 6. Compilar aplicación
       - name: Compilar aplicación
         run: |
-          if [ -f gradlew ]; then
-            chmod +x gradlew
-            ./gradlew --no-daemon assembleDebug
-          elif command -v gradle >/dev/null 2>&1; then
-            gradle --no-daemon assembleDebug
-          else
-            echo "ERROR: No se encontró Gradle."
-            exit 1
-          fi
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
 
-      # 7. Verificar APK
-      - name: Verificar APK y generar SHA256
+      - name: Verificar APK
         run: |
           mkdir -p output
 
-          APK=$(find . \
-            -path '*/build/outputs/apk/*/*.apk' \
-            -type f | head -n 1)
+          APK=$(find app/build/outputs/apk/debug \
+            -name '*.apk' -type f | head -n 1)
 
-          if [ -z "$APK" ]; then
-            echo "ERROR: No se generó ninguna APK."
-            exit 1
-          fi
+          test -n "$APK"
 
-          cp "$APK" output/M327-PLUS-debug.apk
+          cp "$APK" output/M327-PLUS.apk
 
           cd output
-          sha256sum M327-PLUS-debug.apk > SHA256.txt
+          sha256sum M327-PLUS.apk > SHA256.txt
 
-          echo "APK generada correctamente."
-          ls -lh
+      - name: Publicar APK en GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="m327-plus-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
 
-      # 8. Guardar APK descargable
-      - name: Guardar APK como Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: M327-PLUS-APK
-          path: |
-            output/M327-PLUS-debug.apk
-            output/SHA256.txt
-          if-no-files-found: error
-          retention-days: 30
+          gh release create "$TAG" \
+            output/M327-PLUS.apk \
+            output/SHA256.txt \
+            --title "M327 PLUS ${TAG}" \
+            --notes "Compilación automática de M327 PLUS."

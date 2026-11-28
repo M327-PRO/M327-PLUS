@@ -1,0 +1,70 @@
+diff --git a/app/src/main/java/com/m327/plus/MainActivity.kt b/app/src/main/java/com/m327/plus/MainActivity.kt
+--- a/app/src/main/java/com/m327/plus/MainActivity.kt
++++ b/app/src/main/java/com/m327/plus/MainActivity.kt
+@@
+ import androidx.compose.foundation.rememberScrollState
++import androidx.compose.foundation.verticalScroll
+@@
+-    MOVIES("PelÃ­culas"), SERIES("Series"),
++    MOVIES("Películas"), SERIES("Series"),
+@@
+-                        Text(if (p.isKids) "Perfil infantil" else "Perfil estÃ¡ndar", color = MUTED, fontSize = 12.sp)
++                        Text(if (p.isKids) "Perfil infantil" else "Perfil estándar", color = MUTED, fontSize = 12.sp)
+@@
+-        ActionButton("ï¼‹  CREAR PERFIL", onClick = onNew)
++        ActionButton("+  CREAR PERFIL", onClick = onNew)
+@@
+-    var avatar by remember { mutableStateOf("ðŸ‘¤") }
++    var avatar by remember { mutableStateOf("👤") }
+@@
+-    Frame("Crear perfil", "Personaliza tu experiencia", onBack) {
+-        Field(name, { name = it }, "Nombre del perfil")
+-        Spacer(Modifier.height(8.dp))
+-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+-            listOf("ðŸ‘¤", "ðŸ¦", "ðŸ¼", "ðŸ¦Š", "â­", "ðŸŽ¬").forEach {
+-                Text(it, Modifier.clip(RoundedCornerShape(10.dp))
+-                    .background(if (avatar == it) PURPLE.copy(.3f) else PANEL)
+-                    .clickable { avatar = it }.padding(10.dp), fontSize = 23.sp)
++    Frame("Crear perfil", "Personaliza tu experiencia", onBack) {
++        Column(
++            modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
++            verticalArrangement = Arrangement.spacedBy(10.dp)
++        ) {
++            Field(name, { name = it }, "Nombre del perfil")
++            Row(
++                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
++                horizontalArrangement = Arrangement.spacedBy(8.dp)
++            ) {
++                listOf("👤", "🦁", "🐼", "🦊", "⭐", "🎬").forEach { option ->
++                    Text(
++                        option,
++                        Modifier.clip(RoundedCornerShape(10.dp))
++                            .background(if (avatar == option) PURPLE.copy(.3f) else PANEL)
++                            .clickable { avatar = option }.padding(12.dp),
++                        fontSize = 23.sp
++                    )
++                }
+             }
+-        }
+-        Row(verticalAlignment = Alignment.CenterVertically) {
+-            Checkbox(kids, { kids = it }); Text("Perfil infantil", color = TXT)
++            Row(verticalAlignment = Alignment.CenterVertically) {
++                Checkbox(checked = kids, onCheckedChange = { kids = it })
++                Text("Perfil infantil", color = TXT)
++            }
++            Field(
++                pin,
++                { value -> if (value.length <= 8 && value.all(Char::isDigit)) pin = value },
++                "PIN opcional (4 a 8 dígitos)", true, true
++            )
++            Spacer(Modifier.height(4.dp))
++            ActionButton("GUARDAR PERFIL", enabled = name.isNotBlank()) {
++                onSave(name.trim(), avatar, kids, pin)
++            }
+         }
+-        Field(pin, { v -> if (v.length <= 8 && v.all(Char::isDigit)) pin = v },
+-            "PIN opcional (4 a 8 dÃ­gitos)", true, true)
+-        Spacer(Modifier.height(14.dp))
+-        ActionButton("GUARDAR PERFIL") { onSave(name, avatar, kids, pin) }
+     }
+ }

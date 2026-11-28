@@ -97,7 +97,7 @@ private enum class Tab(val label: String) {
 private fun M327Root() {
     val context = LocalContext.current
     val profileStore = remember { ProfileStore(context) }
-    var profiles by remember { mutableStateOf(runCatching { profileStore.loadProfiles() }.getOrDefault(emptyList()))
+    var profiles by remember { mutableStateOf(runCatching { profileStore.loadProfiles() }.getOrDefault(emptyList())) }
     var profile by remember { mutableStateOf<UserProfile?>(null) }
     var pinProfile by remember { mutableStateOf<UserProfile?>(null) }
     var product by remember { mutableStateOf<Product?>(null) }

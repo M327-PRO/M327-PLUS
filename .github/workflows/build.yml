@@ -92,6 +92,16 @@ jobs:
 
           ls -lh
 
+      - name: Guardar APK como Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: M327-PLUS-APK
+          path: |
+            output/M327-PLUS.apk
+            output/SHA256.txt
+          retention-days: 30
+          if-no-files-found: error
+
       - name: Publicar APK en GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}

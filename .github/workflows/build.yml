@@ -1,10 +1,11 @@
-name: M327 PLUS 1.6.0 - Build verificado
+name: M327 PLUS 1.6.5 - Extraer proyecto y compilar
 
 on:
   workflow_dispatch:
   push:
+    branches: [ main ]
     paths:
-      - 'M327-PLUS-1.6.0-PROYECTO-CONSOLIDADO.zip'
+      - 'M327-PLUS-1.6.4-INICIO-Y-CATALOGO-ESTABILIZADOS.zip'
       - '.github/workflows/build.yml'
 
 permissions:
@@ -12,48 +13,64 @@ permissions:
 
 jobs:
   build:
+    name: Extraer fuente, compilar APK y publicar Release
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
-      - name: Checkout repositorio
+      - name: Descargar repositorio
         uses: actions/checkout@v4
 
-      - name: Verificar ZIP de proyecto
+      - name: Verificar y extraer el proyecto ZIP
         shell: bash
         run: |
-          test -f M327-PLUS-1.6.0-PROYECTO-CONSOLIDADO.zip || { echo 'Falta el ZIP del proyecto en la raiz del repositorio'; exit 1; }
-          unzip -t M327-PLUS-1.6.0-PROYECTO-CONSOLIDADO.zip
-
-      - name: Extraer proyecto
-        run: |
-          mkdir -p source
-          unzip -oq M327-PLUS-1.6.0-PROYECTO-CONSOLIDADO.zip -d source
-          test -f source/settings.gradle.kts
-          test -f source/app/build.gradle.kts
-          test -f source/app/src/main/AndroidManifest.xml
-          grep -R -n 'versionName' source/app/build.gradle.kts
+          set -euo pipefail
+          PROJECT_ZIP="M327-PLUS-1.6.4-INICIO-Y-CATALOGO-ESTABILIZADOS.zip"
+          test -f "$PROJECT_ZIP" || { echo "ERROR: No se encuentra $PROJECT_ZIP en la raíz."; exit 1; }
+          unzip -t "$PROJECT_ZIP"
+          mkdir -p /tmp/m327-plus-source
+          unzip -oq "$PROJECT_ZIP" -d /tmp/m327-plus-source
+          test -f /tmp/m327-plus-source/settings.gradle.kts
+          test -f /tmp/m327-plus-source/app/build.gradle.kts
+          test -f /tmp/m327-plus-source/app/src/main/AndroidManifest.xml
+          # Sustituir la fuente del proyecto en el workspace. Se conserva
+          # el workflow activo del repositorio para evitar sobrescribirlo.
+          rm -rf app
+          cp -a /tmp/m327-plus-source/app ./app
+          for file in settings.gradle.kts build.gradle.kts gradle.properties README.md .gitignore; do
+            if [ -f "/tmp/m327-plus-source/$file" ]; then
+              cp "/tmp/m327-plus-source/$file" "./$file"
+            fi
+          done
+          if [ -d /tmp/m327-plus-source/docs ]; then
+            rm -rf docs
+            cp -a /tmp/m327-plus-source/docs ./docs
+          fi
+          echo "Fuente extraída y colocada en la raíz del workspace."
+          grep -n 'versionName\|versionCode\|compileSdk' app/build.gradle.kts
 
       - name: Configurar Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
 
-      - name: Preparar Android SDK y aceptar licencias
-        uses: android-actions/setup-android@v3
-        with:
-          packages: 'platform-tools'
-          accept-android-sdk-licenses: true
-
-      - name: Instalar plataforma y Build Tools
+      - name: Preparar Android SDK
         shell: bash
         run: |
-          sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
-
-      - name: Verificar SDK instalado
-        run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          test -d "$ANDROID_HOME/platforms/android-35"
-          test -d "$ANDROID_HOME/build-tools/35.0.0"
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          SDKMANAGER="$(find "$SDK_ROOT" -type f -name sdkmanager | head -n 1)"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" --install \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+          test -d "$SDK_ROOT/platforms/android-35"
+          test -d "$SDK_ROOT/build-tools/35.0.0"
 
       - name: Configurar Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
@@ -61,31 +78,38 @@ jobs:
           gradle-version: '8.9'
 
       - name: Compilar APK debug
-        working-directory: source
-        run: gradle --no-daemon assembleDebug
-
-      - name: Preparar APK y checksum
         shell: bash
         run: |
-          mkdir -p output
-          APK=$(find source/app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)
-          test -n "$APK"
-          cp "$APK" output/M327-PLUS-1.6.0-debug.apk
-          sha256sum output/M327-PLUS-1.6.0-debug.apk > output/SHA256.txt
+          set -euo pipefail
+          gradle --no-daemon --stacktrace assembleDebug
 
-      - name: Guardar artefacto
+      - name: Preparar APK y SHA256
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p output
+          APK="$(find app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          test -n "$APK" || { echo 'ERROR: Gradle terminó sin generar APK.'; exit 1; }
+          cp "$APK" output/M327-PLUS.apk
+          (cd output && sha256sum M327-PLUS.apk > SHA256.txt)
+          ls -lh output
+
+      - name: Guardar APK como artefacto
         uses: actions/upload-artifact@v4
         with:
-          name: M327-PLUS-1.6.0-debug
+          name: M327-PLUS-1.6.5-debug
           path: output/*
           if-no-files-found: error
 
-      - name: Publicar Release
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: m327-plus-1.6.0-${{ github.run_number }}-${{ github.run_attempt }}
-          name: M327 PLUS 1.6.0 - Build ${{ github.run_number }}
-          body: APK generada desde el ZIP fuente verificado M327 PLUS 1.6.0.
-          files: output/*
-          fail_on_unmatched_files: true
+      - name: Publicar GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="m327-plus-1.6.5-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$TAG" \
+            output/M327-PLUS.apk \
+            output/SHA256.txt \
+            --title "M327 PLUS 1.6.5" \
+            --notes "Compilación del proyecto 1.6.4 extraído desde el ZIP de la raíz del repositorio."

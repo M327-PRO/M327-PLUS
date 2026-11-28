@@ -12,29 +12,28 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-class EncryptedServerStore(context: Context) {
+class EncryptedServerStore(
+    context: Context,
+    namespace: String = "default"
+) {
+    private val safeNamespace = namespace.lowercase()
+        .replace(Regex("[^a-z0-9_]"), "_")
 
-    private val appContext = context.applicationContext
-
-    private val preferences = appContext.getSharedPreferences(
-        "m327_secure_servers",
+    private val prefs = context.applicationContext.getSharedPreferences(
+        "m327_secure_servers_$safeNamespace",
         Context.MODE_PRIVATE
     )
 
-    private val keyAlias = "M327_PLUS_SERVER_KEY"
+    private val keyAlias = "M327_PLUS_KEY_$safeNamespace"
     private val storageKey = "encrypted_servers"
-
     private val transformation = "AES/GCM/NoPadding"
 
     private fun getSecretKey(): SecretKey {
-
         val keyStore = KeyStore.getInstance("AndroidKeyStore")
         keyStore.load(null)
 
-        val existing = keyStore.getKey(keyAlias, null)
-
-        if (existing is SecretKey) {
-            return existing
+        (keyStore.getKey(keyAlias, null) as? SecretKey)?.let {
+            return it
         }
 
         val generator = KeyGenerator.getInstance(
@@ -42,168 +41,121 @@ class EncryptedServerStore(context: Context) {
             "AndroidKeyStore"
         )
 
-        val specification = KeyGenParameterSpec.Builder(
-            keyAlias,
-            KeyProperties.PURPOSE_ENCRYPT or
-                KeyProperties.PURPOSE_DECRYPT
-        )
-            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-            .setEncryptionPaddings(
-                KeyProperties.ENCRYPTION_PADDING_NONE
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                keyAlias,
+                KeyProperties.PURPOSE_ENCRYPT or
+                    KeyProperties.PURPOSE_DECRYPT
             )
-            .setKeySize(256)
-            .build()
-
-        generator.init(specification)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(
+                    KeyProperties.ENCRYPTION_PADDING_NONE
+                )
+                .setKeySize(256)
+                .build()
+        )
 
         return generator.generateKey()
     }
 
     private fun encrypt(value: String): String {
-
         val cipher = Cipher.getInstance(transformation)
-
-        cipher.init(
-            Cipher.ENCRYPT_MODE,
-            getSecretKey()
-        )
+        cipher.init(Cipher.ENCRYPT_MODE, getSecretKey())
 
         val encrypted = cipher.doFinal(
             value.toByteArray(Charsets.UTF_8)
         )
 
-        val iv = cipher.iv
-
-        val combined = iv + encrypted
-
         return Base64.encodeToString(
-            combined,
+            cipher.iv + encrypted,
             Base64.NO_WRAP
         )
     }
 
     private fun decrypt(value: String): String {
+        val bytes = Base64.decode(value, Base64.NO_WRAP)
 
-        val combined = Base64.decode(
-            value,
-            Base64.NO_WRAP
-        )
-
-        require(combined.size > 12) {
+        require(bytes.size > 12) {
             "Datos cifrados inválidos"
         }
-
-        val iv = combined.copyOfRange(0, 12)
-
-        val encrypted = combined.copyOfRange(
-            12,
-            combined.size
-        )
 
         val cipher = Cipher.getInstance(transformation)
 
         cipher.init(
             Cipher.DECRYPT_MODE,
             getSecretKey(),
-            GCMParameterSpec(128, iv)
+            GCMParameterSpec(128, bytes.copyOfRange(0, 12))
         )
 
-        val decrypted = cipher.doFinal(encrypted)
-
         return String(
-            decrypted,
+            cipher.doFinal(bytes.copyOfRange(12, bytes.size)),
             Charsets.UTF_8
         )
     }
 
     fun saveServers(servers: List<XtreamServer>): Boolean {
-
         return try {
-
             val array = JSONArray()
 
             servers.forEach { server ->
-
-                val item = JSONObject()
-
-                item.put("id", server.id)
-                item.put("name", server.name)
-                item.put("baseUrl", server.baseUrl)
-                item.put("username", server.username)
-                item.put("password", server.password)
-
-                array.put(item)
+                array.put(JSONObject().apply {
+                    put("id", server.id)
+                    put("name", server.name)
+                    put("baseUrl", server.baseUrl)
+                    put("username", server.username)
+                    put("password", server.password)
+                })
             }
 
-            val encrypted = encrypt(array.toString())
-
-            preferences.edit()
-                .putString(storageKey, encrypted)
+            prefs.edit()
+                .putString(storageKey, encrypt(array.toString()))
                 .commit()
 
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             false
         }
     }
 
     fun loadServers(): List<XtreamServer> {
+        val encrypted = prefs.getString(storageKey, null)
+            ?: return emptyList()
 
-        val encrypted = preferences.getString(
-            storageKey,
-            null
-        ) ?: return emptyList()
+        val array = JSONArray(decrypt(encrypted))
 
-        return try {
+        return buildList {
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
 
-            val json = decrypt(encrypted)
-            val array = JSONArray(json)
-
-            buildList {
-
-                for (i in 0 until array.length()) {
-
-                    val item = array.optJSONObject(i)
-                        ?: continue
-
-                    add(
-                        XtreamServer(
-                            id = item.getString("id"),
-                            name = item.getString("name"),
-                            baseUrl = item.getString("baseUrl"),
-                            username = item.getString("username"),
-                            password = item.getString("password")
-                        )
+                add(
+                    XtreamServer(
+                        id = item.getString("id"),
+                        name = item.getString("name"),
+                        baseUrl = item.getString("baseUrl"),
+                        username = item.getString("username"),
+                        password = item.getString("password")
                     )
-                }
+                )
             }
-
-        } catch (e: Exception) {
-
-            throw IllegalStateException(
-                "No se pudieron recuperar los servidores cifrados",
-                e
-            )
         }
     }
 
     fun deleteServer(serverId: String): Boolean {
-
-        val remaining = loadServers().filter {
-            it.id != serverId
+        return try {
+            saveServers(
+                loadServers().filterNot { it.id == serverId }
+            )
+        } catch (_: Exception) {
+            false
         }
-
-        return saveServers(remaining)
     }
 
     fun clearAll(): Boolean {
-
-        return preferences.edit()
+        return prefs.edit()
             .remove(storageKey)
             .commit()
     }
 
     fun hasServers(): Boolean {
-
-        return preferences.contains(storageKey)
+        return prefs.contains(storageKey)
     }
 }

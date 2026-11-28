@@ -51,15 +51,13 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      # v4 ya no intenta instalar el paquete obsoleto "tools".
       - name: Configurar Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Instalar componentes Android necesarios
-        shell: bash
-        run: |
-          set -euo pipefail
-          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
-          yes | sdkmanager --licenses >/dev/null || true
+        uses: android-actions/setup-android@v4
+        with:
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
 
       - name: Instalar Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
@@ -90,7 +88,7 @@ jobs:
             echo "Commit compilado: ${GITHUB_SHA}"
             echo "Ejecucion: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
             echo "Version declarada en app/build.gradle.kts:"
-            grep -E 'versionCode|versionName' app/build.gradle.kts
+            grep -E 'versionCode|versionName' app/build.gradle.kts || true
           } > output/BUILD-INFO.txt
           ls -lh output
           cat output/BUILD-INFO.txt

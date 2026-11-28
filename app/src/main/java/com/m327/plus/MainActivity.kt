@@ -1,28 +1,43 @@
 package com.m327.plus
 
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -30,523 +45,546 @@ import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import com.m327.plus.data.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.net.URL
 import java.util.UUID
 
-private val AppBackground = Color(0xFF090B14)
-private val AppPanel = Color(0xFF151A2B)
-private val AppCyan = Color(0xFF22D3EE)
-private val AppText = Color(0xFFF4F6FF)
-private val AppMuted = Color(0xFF9AA4BC)
+private val BG = Color(0xFF080914)
+private val PANEL = Color(0xFF15182B)
+private val PURPLE = Color(0xFF8B35FF)
+private val VIOLET = Color(0xFFB15CFF)
+private val CYAN = Color(0xFF23D8F2)
+private val TXT = Color(0xFFF7F5FF)
+private val MUTED = Color(0xFFA9A8BC)
+private val STROKE = Color(0xFF39304F)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(
-                colorScheme = darkColorScheme(
-                    background = AppBackground,
-                    surface = AppPanel,
-                    primary = Color(0xFF8B5CF6),
-                    secondary = AppCyan,
-                    onBackground = AppText,
-                    onSurface = AppText
-                )
-            ) {
-                M327PlusApp()
-            }
+            MaterialTheme(colorScheme = darkColorScheme(
+                background = BG, surface = PANEL, primary = PURPLE,
+                secondary = CYAN, onBackground = TXT, onSurface = TXT
+            )) { M327Root() }
         }
     }
 }
 
-private enum class Product(val title: String, val storageNamespace: String) {
-    M327("M327", "m327"),
-    M327_PRO("M327-PRO", "m327_pro")
+private enum class Product(val title: String, val namespace: String) {
+    M327("M327", "m327"), PRO("M327-PRO", "m327_pro")
+}
+private enum class Tab(val label: String) {
+    HOME("Inicio"), LIVE("TV en Vivo"), MOVIES("PelÃ­culas"), SERIES("Series"),
+    SPORTS("M327 Sports"), KIDS("Kids"), LIST("Mi Lista"), DOWNLOADS("Descargas"),
+    AI("M327 AI"), SETTINGS("Ajustes")
 }
 
 @Composable
-private fun M327PlusApp() {
-    val context = androidx.compose.ui.platform.LocalContext.current
+private fun M327Root() {
+    val context = LocalContext.current
     val profileStore = remember { ProfileStore(context) }
     var profiles by remember { mutableStateOf(profileStore.loadProfiles()) }
-    var selectedProfile by remember { mutableStateOf<UserProfile?>(null) }
+    var profile by remember { mutableStateOf<UserProfile?>(null) }
     var pinProfile by remember { mutableStateOf<UserProfile?>(null) }
-    var selectedProduct by remember { mutableStateOf<Product?>(null) }
+    var product by remember { mutableStateOf<Product?>(null) }
     var page by remember { mutableStateOf("profiles") }
     var alert by remember { mutableStateOf("") }
 
-    Surface(Modifier.fillMaxSize(), color = AppBackground) {
+    Surface(Modifier.fillMaxSize(), color = BG) {
         when (page) {
-            "profiles" -> ProfilesPage(
-                profiles = profiles,
-                onCreate = { page = "create_profile" },
-                onChoose = { profile ->
-                    if (profile.pinHash.isNotEmpty()) {
-                        pinProfile = profile
-                        page = "pin"
-                    } else {
-                        selectedProfile = profile
-                        page = "servers"
-                    }
-                },
-                onDelete = { profile ->
-                    profileStore.deleteProfile(profile.id)
+            "profiles" -> ProfilesPage(profiles, { page = "new" }, { p ->
+                if (p.pinHash.isNotEmpty()) { pinProfile = p; page = "pin" }
+                else { profile = p; page = "products" }
+            }, { p -> profileStore.deleteProfile(p.id); profiles = profileStore.loadProfiles() })
+            "new" -> NewProfilePage({ page = "profiles" }, { n, a, k, pin ->
+                try {
+                    profileStore.createProfile(n, a, k, pin)
                     profiles = profileStore.loadProfiles()
-                }
-            )
-            "create_profile" -> CreateProfilePage(
-                onBack = { page = "profiles" },
-                onSave = { name, avatar, kids, pin ->
-                    try {
-                        profileStore.createProfile(name, avatar, kids, pin)
-                        profiles = profileStore.loadProfiles()
-                        page = "profiles"
-                    } catch (e: Exception) {
-                        alert = e.message ?: "No se pudo crear el perfil."
-                    }
-                }
-            )
-            "pin" -> PinPage(
-                profile = pinProfile,
-                onBack = { pinProfile = null; page = "profiles" },
-                onSubmit = { enteredPin ->
-                    val profile = pinProfile
-                    if (profile != null && profileStore.verifyPin(profile, enteredPin)) {
-                        selectedProfile = profile
-                        pinProfile = null
-                        page = "servers"
-                    } else {
-                        alert = "PIN incorrecto."
-                    }
-                }
-            )
-            "servers" -> ServerPage(
-                profile = selectedProfile,
-                onBack = { selectedProfile = null; page = "profiles" },
-                onChoose = { product ->
-                    selectedProduct = product
-                    page = "connection"
-                }
-            )
-            "connection" -> {
-                val product = selectedProduct
-                if (product != null) ConnectionPage(
-                    product = product,
-                    onBack = { page = "servers" },
-                    onConnected = { page = "catalog" }
-                )
+                    page = "profiles"
+                } catch (e: Exception) { alert = e.message ?: "No se pudo crear el perfil." }
+            })
+            "pin" -> PinPage(pinProfile, { pinProfile = null; page = "profiles" }, { entered ->
+                val p = pinProfile
+                if (p != null && profileStore.verifyPin(p, entered)) {
+                    profile = p; pinProfile = null; page = "products"
+                } else alert = "PIN incorrecto."
+            })
+            "products" -> ProductsPage(profile, { profile = null; page = "profiles" }) {
+                product = it; page = "connection"
             }
-            "catalog" -> {
-                val product = selectedProduct
-                if (product != null) CatalogPage(
-                    product = product,
-                    onBack = { page = "servers" }
-                )
+            "connection" -> product?.let { selected ->
+                ConnectionPage(selected, { page = "products" }, { page = "home" })
+            }
+            "home" -> product?.let { selected ->
+                HomePage(profile, selected, { page = "products" }, {
+                    profile = null; page = "profiles"
+                }, { page = "connection" })
             }
         }
-
-        if (alert.isNotBlank()) {
-            AlertDialog(
-                onDismissRequest = { alert = "" },
-                confirmButton = {
-                    TextButton(onClick = { alert = "" }) { Text("Aceptar") }
-                },
-                text = { Text(alert) },
-                containerColor = AppPanel
-            )
-        }
-    }
-}
-
-@Composable
-private fun PageFrame(
-    title: String,
-    subtitle: String,
-    onBack: (() -> Unit)? = null,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    Column(
-        Modifier.fillMaxSize()
-            .background(AppBackground)
-            .padding(horizontal = 22.dp, vertical = 18.dp)
-    ) {
-        if (onBack != null) {
-            TextButton(onClick = onBack) {
-                Icon(Icons.Default.ArrowBack, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text("VOLVER")
-            }
-        }
-        Text(title, color = AppText, fontSize = 27.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(4.dp))
-        Text(subtitle, color = AppMuted, fontSize = 13.sp)
-        Spacer(Modifier.height(20.dp))
-        content()
+        if (alert.isNotBlank()) AlertDialog(
+            onDismissRequest = { alert = "" },
+            confirmButton = { TextButton(onClick = { alert = "" }) { Text("Aceptar") } },
+            text = { Text(alert) }, containerColor = PANEL
+        )
     }
 }
 
 @Composable
 private fun ProfilesPage(
-    profiles: List<UserProfile>,
-    onCreate: () -> Unit,
-    onChoose: (UserProfile) -> Unit,
-    onDelete: (UserProfile) -> Unit
+    profiles: List<UserProfile>, onNew: () -> Unit,
+    onSelect: (UserProfile) -> Unit, onDelete: (UserProfile) -> Unit
 ) {
-    PageFrame("M327 PLUS", "Selecciona tu perfil") {
-        if (profiles.isEmpty()) {
-            Text("Todav铆a no hay perfiles. Crea el primero para comenzar.", color = AppMuted)
-        }
-        LazyColumn(
-            modifier = Modifier.weight(1f, fill = false),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            items(profiles, key = { it.id }) { profile ->
-                Row(
-                    Modifier.fillMaxWidth()
-                        .background(AppPanel, RoundedCornerShape(16.dp))
-                        .clickable { onChoose(profile) }
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(profile.avatar, fontSize = 32.sp)
-                    Spacer(Modifier.width(14.dp))
+    Frame("M327 PLUS", "Selecciona tu perfil") {
+        if (profiles.isEmpty()) Text("Crea tu primer perfil para comenzar.", color = MUTED)
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(profiles, key = { it.id }) { p ->
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                    .background(PANEL).clickable { onSelect(p) }.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(p.avatar, fontSize = 32.sp)
+                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(profile.name, color = AppText, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            if (profile.isKids) "Perfil infantil" else "Perfil est谩ndar",
-                            color = AppMuted,
-                            fontSize = 12.sp
-                        )
+                        Text(p.name, color = TXT, fontWeight = FontWeight.Bold)
+                        Text(if (p.isKids) "Perfil infantil" else "Perfil estÃ¡ndar", color = MUTED, fontSize = 12.sp)
                     }
-                    IconButton(onClick = { onDelete(profile) }) {
-                        Icon(Icons.Default.Delete, contentDescription = "Eliminar perfil", tint = AppMuted)
-                    }
+                    TextButton(onClick = { onDelete(p) }) { Text("Eliminar") }
                 }
             }
         }
-        Spacer(Modifier.height(14.dp))
-        Button(onClick = onCreate, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Default.Add, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text("CREAR PERFIL")
-        }
+        Spacer(Modifier.height(12.dp))
+        ActionButton("ï¼‹  CREAR PERFIL", onNew)
     }
 }
 
 @Composable
-private fun CreateProfilePage(
-    onBack: () -> Unit,
-    onSave: (String, String, Boolean, String) -> Unit
+private fun NewProfilePage(
+    onBack: () -> Unit, onSave: (String, String, Boolean, String) -> Unit
 ) {
     var name by remember { mutableStateOf("") }
-    var avatar by remember { mutableStateOf("馃懁") }
+    var avatar by remember { mutableStateOf("ðŸ‘¤") }
     var kids by remember { mutableStateOf(false) }
     var pin by remember { mutableStateOf("") }
-
-    PageFrame("Crear perfil", "Configura un espacio personal", onBack) {
-        OutlinedTextField(
-            value = name,
-            onValueChange = { name = it },
-            label = { Text("Nombre del perfil") },
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(Modifier.height(12.dp))
-        Text("Avatar", color = AppMuted)
+    Frame("Crear perfil", "Personaliza tu experiencia", onBack) {
+        Field(name, { name = it }, "Nombre del perfil")
+        Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("馃懁", "馃幀", "猸�", "馃", "馃惣", "馃殌").forEach { choice ->
-                Text(
-                    choice,
-                    modifier = Modifier
-                        .background(if (avatar == choice) AppPanel else AppBackground, RoundedCornerShape(12.dp))
-                        .clickable { avatar = choice }
-                        .padding(10.dp),
-                    fontSize = 24.sp
-                )
+            listOf("ðŸ‘¤", "ðŸ¦", "ðŸ¼", "ðŸ¦Š", "â­", "ðŸŽ¬").forEach {
+                Text(it, Modifier.clip(RoundedCornerShape(10.dp))
+                    .background(if (avatar == it) PURPLE.copy(.3f) else PANEL)
+                    .clickable { avatar = it }.padding(10.dp), fontSize = 23.sp)
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(checked = kids, onCheckedChange = { kids = it })
-            Text("Perfil infantil", color = AppText)
+            Checkbox(kids, { kids = it }); Text("Perfil infantil", color = TXT)
         }
-        OutlinedTextField(
-            value = pin,
-            onValueChange = { value ->
-                if (value.length <= 8 && value.all { it.isDigit() }) pin = value
-            },
-            label = { Text("PIN opcional (4 a 8 d铆gitos)") },
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(Modifier.height(18.dp))
-        Button(
-            onClick = { onSave(name, avatar, kids, pin) },
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("GUARDAR PERFIL") }
-    }
-}
-
-@Composable
-private fun PinPage(
-    profile: UserProfile?,
-    onBack: () -> Unit,
-    onSubmit: (String) -> Unit
-) {
-    var pin by remember { mutableStateOf("") }
-    PageFrame("Verificar perfil", "Introduce el PIN de ${profile?.name.orEmpty()}", onBack) {
-        OutlinedTextField(
-            value = pin,
-            onValueChange = { value ->
-                if (value.length <= 8 && value.all { it.isDigit() }) pin = value
-            },
-            label = { Text("PIN") },
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-            modifier = Modifier.fillMaxWidth()
-        )
+        Field(pin, { v -> if (v.length <= 8 && v.all(Char::isDigit)) pin = v },
+            "PIN opcional (4 a 8 dÃ­gitos)", true, true)
         Spacer(Modifier.height(14.dp))
-        Button(onClick = { onSubmit(pin) }, modifier = Modifier.fillMaxWidth()) {
-            Text("CONTINUAR")
-        }
+        ActionButton("GUARDAR PERFIL") { onSave(name, avatar, kids, pin) }
     }
 }
 
 @Composable
-private fun ServerPage(
-    profile: UserProfile?,
-    onBack: () -> Unit,
-    onChoose: (Product) -> Unit
-) {
-    PageFrame("Hola, ${profile?.name.orEmpty()}", "Selecciona tu plataforma", onBack) {
-        Product.values().forEach { product ->
-            Column(
-                Modifier.fillMaxWidth()
-                    .padding(bottom = 14.dp)
-                    .background(AppPanel, RoundedCornerShape(18.dp))
-                    .clickable { onChoose(product) }
-                    .padding(22.dp)
-            ) {
-                Text(product.title, color = AppText, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-                Text("Conexi贸n y credenciales independientes", color = AppMuted, fontSize = 13.sp)
-                Spacer(Modifier.height(10.dp))
-                Text("ENTRAR  鈫�", color = AppCyan, fontWeight = FontWeight.Bold)
+private fun PinPage(p: UserProfile?, onBack: () -> Unit, onSubmit: (String) -> Unit) {
+    var pin by remember { mutableStateOf("") }
+    Frame("Verificar perfil", "Introduce el PIN de ${p?.name.orEmpty()}", onBack) {
+        Field(pin, { if (it.length <= 8 && it.all(Char::isDigit)) pin = it }, "PIN", true, true)
+        Spacer(Modifier.height(14.dp))
+        ActionButton("CONTINUAR") { onSubmit(pin) }
+    }
+}
+
+@Composable
+private fun ProductsPage(p: UserProfile?, onBack: () -> Unit, onChoose: (Product) -> Unit) {
+    Frame("Hola, ${p?.name.orEmpty()}", "Selecciona tu plataforma", onBack) {
+        Product.values().forEach { item ->
+            Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(Brush.horizontalGradient(listOf(Color(0xFF32105F), PANEL)))
+                .clickable { onChoose(item) }.padding(22.dp)) {
+                Text(item.title, color = TXT, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
+                Text("ConexiÃ³n y catÃ¡logo independientes", color = MUTED)
+                Spacer(Modifier.height(8.dp))
+                Text("SELECCIONAR  â†’", color = CYAN, fontWeight = FontWeight.Bold)
             }
         }
     }
 }
 
 @Composable
-private fun ConnectionPage(
-    product: Product,
-    onBack: () -> Unit,
-    onConnected: () -> Unit
-) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val store = remember(product) {
-        EncryptedServerStore(context, product.storageNamespace)
-    }
+private fun ConnectionPage(product: Product, onBack: () -> Unit, onDone: () -> Unit) {
+    val context = LocalContext.current
+    val store = remember(product) { EncryptedServerStore(context, product.namespace) }
     val api = remember { XtreamApi() }
     val scope = rememberCoroutineScope()
-
-    var serverName by remember { mutableStateOf(product.title) }
+    val saved = remember(product) { store.loadServers() }
+    var name by remember { mutableStateOf(product.title) }
     var url by remember { mutableStateOf("") }
-    var username by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
+    var user by remember { mutableStateOf("") }
+    var pass by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
 
-    PageFrame(product.title, "Configura y verifica esta conexi贸n", onBack) {
-        OutlinedTextField(
-            value = serverName, onValueChange = { serverName = it },
-            label = { Text("Nombre de conexi贸n") }, modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(Modifier.height(8.dp))
-        OutlinedTextField(
-            value = url, onValueChange = { url = it },
-            label = { Text("URL del servidor") },
-            placeholder = { Text("https://servidor:8080") },
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(Modifier.height(8.dp))
-        OutlinedTextField(
-            value = username, onValueChange = { username = it },
-            label = { Text("Usuario") }, modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(Modifier.height(8.dp))
-        OutlinedTextField(
-            value = password, onValueChange = { password = it },
-            label = { Text("Contrase帽a") },
-            visualTransformation = PasswordVisualTransformation(),
-            modifier = Modifier.fillMaxWidth()
-        )
-        if (error.isNotBlank()) {
-            Spacer(Modifier.height(8.dp))
-            Text(error, color = Color(0xFFFF7777))
-        }
-        Spacer(Modifier.height(16.dp))
-        Button(
-            enabled = !busy && url.isNotBlank() && username.isNotBlank() && password.isNotBlank(),
-            onClick = {
-                scope.launch {
-                    busy = true
-                    error = ""
-                    try {
-                        val server = XtreamServer(
-                            id = UUID.randomUUID().toString(),
-                            name = serverName.ifBlank { product.title },
-                            baseUrl = url.trim(),
-                            username = username.trim(),
-                            password = password
-                        )
-                        api.authenticate(server)
-                        val existing = store.loadServers().filterNot { it.name == server.name }
-                        check(store.saveServers(existing + server)) {
-                            "No se pudo guardar la conexi贸n cifrada."
-                        }
-                        onConnected()
-                    } catch (e: Exception) {
-                        error = e.message ?: "No se pudo conectar al servidor."
-                    } finally {
-                        busy = false
-                    }
+    Frame(product.title, "Configura o utiliza una conexiÃ³n guardada", onBack) {
+        saved.forEach { server ->
+            Row(Modifier.fillMaxWidth().padding(bottom = 7.dp).clip(RoundedCornerShape(12.dp))
+                .background(PANEL).clickable { onDone() }.padding(14.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(server.name, color = TXT, fontWeight = FontWeight.Bold)
+                    Text(server.baseUrl, color = MUTED, fontSize = 11.sp)
                 }
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(if (busy) "COMPROBANDO..." else "COMPROBAR Y GUARDAR")
+                Text("ENTRAR â†’", color = CYAN)
+            }
+        }
+        if (saved.isNotEmpty()) Text("O AÃ‘ADIR OTRA CONEXIÃ“N", color = CYAN, fontSize = 12.sp)
+        Field(name, { name = it }, "Nombre")
+        Spacer(Modifier.height(7.dp))
+        Field(url, { url = it }, "URL del servidor")
+        Spacer(Modifier.height(7.dp))
+        Field(user, { user = it }, "Usuario")
+        Spacer(Modifier.height(7.dp))
+        Field(pass, { pass = it }, "ContraseÃ±a", true)
+        if (error.isNotBlank()) Text(error, color = Color(0xFFFF7777))
+        Spacer(Modifier.height(12.dp))
+        ActionButton(if (busy) "COMPROBANDO..." else "COMPROBAR Y GUARDAR", !busy) {
+            if (url.isBlank() || user.isBlank() || pass.isBlank()) error = "Completa URL, usuario y contraseÃ±a."
+            else scope.launch {
+                busy = true; error = ""
+                try {
+                    val server = XtreamServer(UUID.randomUUID().toString(),
+                        name.ifBlank { product.title }, url.trim(), user.trim(), pass)
+                    api.authenticate(server)
+                    val all = store.loadServers().filterNot { it.name == server.name } + server
+                    check(store.saveServers(all)) { "No se pudo guardar la conexiÃ³n cifrada." }
+                    onDone()
+                } catch (e: Exception) { error = e.message ?: "Error de conexiÃ³n." }
+                finally { busy = false }
+            }
         }
     }
 }
 
 @Composable
-private fun CatalogPage(
-    product: Product,
-    onBack: () -> Unit
+private fun HomePage(
+    profile: UserProfile?, product: Product,
+    onProducts: () -> Unit, onProfile: () -> Unit, onConfigure: () -> Unit
 ) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val store = remember(product) {
-        EncryptedServerStore(context, product.storageNamespace)
-    }
+    val context = LocalContext.current
+    val store = remember(product) { EncryptedServerStore(context, product.namespace) }
     val api = remember { XtreamApi() }
     val scope = rememberCoroutineScope()
-    var servers by remember { mutableStateOf(store.loadServers()) }
+    val servers = remember(product) { store.loadServers() }
     var server by remember { mutableStateOf(servers.firstOrNull()) }
-    var kind by remember { mutableStateOf(XtreamKind.LIVE) }
-    var content by remember { mutableStateOf(emptyList<XtreamContent>()) }
+    var movies by remember { mutableStateOf(emptyList<XtreamContent>()) }
+    var live by remember { mutableStateOf(emptyList<XtreamContent>()) }
+    var series by remember { mutableStateOf(emptyList<XtreamContent>()) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
-    var selectedItem by remember { mutableStateOf<XtreamContent?>(null) }
+    var search by remember { mutableStateOf("") }
+    var tab by remember { mutableStateOf(Tab.HOME) }
+    var playing by remember { mutableStateOf<XtreamContent?>(null) }
+    var settings by remember { mutableStateOf(false) }
 
-    LaunchedEffect(server, kind) {
+    LaunchedEffect(server) {
         val active = server ?: return@LaunchedEffect
-        loading = true
-        error = ""
+        loading = true; error = ""
         try {
-            content = api.getContent(active, kind)
-        } catch (e: Exception) {
-            content = emptyList()
-            error = e.message ?: "No se pudo cargar el cat谩logo."
-        } finally {
-            loading = false
-        }
+            movies = api.getContent(active, XtreamKind.MOVIE)
+            live = api.getContent(active, XtreamKind.LIVE)
+            series = api.getContent(active, XtreamKind.SERIES)
+        } catch (e: Exception) { error = e.message ?: "No se pudo cargar el catÃ¡logo." }
+        finally { loading = false }
     }
 
     val activeServer = server
-    val itemToPlay = selectedItem
-    if (activeServer != null && itemToPlay != null &&
-        itemToPlay.kind != XtreamKind.SERIES
-    ) {
-        PlayerPage(
-            title = itemToPlay.name,
-            url = makeStreamUrl(activeServer, itemToPlay),
-            onBack = { selectedItem = null }
-        )
+    val selected = playing
+    if (activeServer != null && selected != null && selected.kind != XtreamKind.SERIES) {
+        PlayerPage(selected.name, makeUrl(activeServer, selected)) { playing = null }
+        return
+    }
+    if (settings) {
+        Frame("Ajustes", "ConfiguraciÃ³n de M327 PLUS", { settings = false }) {
+            Text("Perfil: ${profile?.name.orEmpty()}  Â·  Producto: ${product.title}", color = MUTED)
+            ActionButton("CAMBIAR SERVIDOR") { settings = false; onProducts() }
+            ActionButton("CAMBIAR PERFIL") { settings = false; onProfile() }
+            ActionButton("CONFIGURAR CONEXIÃ“N") { settings = false; onConfigure() }
+        }
         return
     }
 
-    PageFrame("${product.title} 路 Cat谩logo", "Contenido del servidor seleccionado", onBack) {
-        if (servers.isEmpty()) {
-            Text("No hay una conexi贸n guardada.", color = AppMuted)
-            return@PageFrame
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(XtreamKind.LIVE, XtreamKind.MOVIE, XtreamKind.SERIES).forEach { tab ->
-                FilterChip(
-                    selected = kind == tab,
-                    onClick = { kind = tab },
-                    label = {
-                        Text(
-                            when (tab) {
-                                XtreamKind.LIVE -> "TV"
-                                XtreamKind.MOVIE -> "Pel铆culas"
-                                XtreamKind.SERIES -> "Series"
-                            }
-                        )
-                    }
-                )
+    Column(Modifier.fillMaxSize().background(BG)) {
+        Header(profile?.name ?: "Principal", search, { search = it }, onProfile)
+        if (tab == Tab.HOME) {
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 25.dp),
+                verticalArrangement = Arrangement.spacedBy(15.dp)
+            ) {
+                item { Hero(movies.firstOrNull(), { movies.firstOrNull()?.let { playing = it } }, { tab = Tab.MOVIES }) }
+                item { Navigation(tab) { tab = it } }
+                if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = PURPLE) }
+                if (error.isNotBlank()) item { Text(error, color = Color(0xFFFF7777), modifier = Modifier.padding(horizontal = 18.dp)) }
+                item {
+                    Carousel("ðŸ”¥  Top 10 mÃ¡s vistas de hoy", movies.take(10), false, true,
+                        { playing = it },
+                        "El servidor no entrega estadÃ­sticas de reproducciones; se muestran tÃ­tulos del catÃ¡logo, no un ranking medido.")
+                }
+                item { Carousel("ðŸŽ¬  PelÃ­culas reciÃ©n agregadas", movies.take(20), true, false, { playing = it }, "No hay pelÃ­culas disponibles.") }
+                item { Carousel("ðŸ“º  Canales mÃ¡s vistos", live.take(20), true, false, { playing = it }, "No hay canales disponibles.") }
+                item { Carousel("âœ¨  Series reciÃ©n agregadas", series.take(20), false, false, { tab = Tab.SERIES }, "No hay series disponibles.") }
             }
+        } else {
+            CatalogSection(tab, movies, live, series, search, { search = it },
+                { tab = Tab.HOME }, { playing = it }, { settings = true })
         }
-        Spacer(Modifier.height(10.dp))
-        if (loading) CircularProgressIndicator()
-        if (error.isNotBlank()) Text(error, color = Color(0xFFFF7777))
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(content, key = { "${it.kind}_${it.id}" }) { item ->
-                Row(
-                    Modifier.fillMaxWidth()
-                        .background(AppPanel, RoundedCornerShape(12.dp))
-                        .clickable {
-                            if (item.kind != XtreamKind.SERIES) selectedItem = item
-                        }
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(item.name, color = AppText)
-                        Text(
-                            if (item.kind == XtreamKind.SERIES) "Episodios: pendiente"
-                            else "Categor铆a ${item.categoryId}",
-                            color = AppMuted, fontSize = 11.sp
-                        )
+    }
+}
+
+@Composable
+private fun Header(profileName: String, search: String, onSearch: (String) -> Unit, onProfile: () -> Unit) {
+    Row(Modifier.fillMaxWidth().background(BG).padding(horizontal = 16.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.widthIn(min = 76.dp, max = 150.dp)) {
+            Text("M327", color = TXT, fontSize = 25.sp, fontWeight = FontWeight.Black)
+            Text("PLUS", color = CYAN, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+        }
+        Spacer(Modifier.width(9.dp))
+        Row(Modifier.weight(1f).height(42.dp).clip(CircleShape).background(Color(0xFF202035))
+            .border(1.dp, STROKE, CircleShape).padding(horizontal = 11.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Search, null, tint = MUTED)
+            Spacer(Modifier.width(6.dp))
+            BasicTextField(search, onSearch, singleLine = true,
+                textStyle = LocalTextStyle.current.copy(color = TXT, fontSize = 12.sp),
+                decorationBox = { inner ->
+                    Box {
+                        if (search.isEmpty()) Text("Buscar pelÃ­culas, series o canales...", color = MUTED, fontSize = 11.sp)
+                        inner()
                     }
-                    if (item.kind != XtreamKind.SERIES) Text("鈻�", color = AppCyan)
+                }, modifier = Modifier.fillMaxWidth())
+        }
+        IconButton(onClick = {}) { Icon(Icons.Default.Notifications, null, tint = TXT) }
+        IconButton(onClick = onProfile) { Icon(Icons.Default.Person, null, tint = TXT, modifier = Modifier.size(27.dp)) }
+    }
+}
+
+@Composable
+private fun Hero(movie: XtreamContent?, onPlay: () -> Unit, onExplore: () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+        .heightIn(min = 190.dp, max = 270.dp).clip(RoundedCornerShape(22.dp))
+        .background(Brush.horizontalGradient(listOf(Color(0xFF35106B), Color(0xFF172344), Color(0xFF111629))))
+        .border(1.dp, PURPLE.copy(.8f), RoundedCornerShape(22.dp))) {
+        Row(Modifier.fillMaxSize().padding(19.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1.2f)) {
+                Text("ESTRENO  Â·  PELÃCULA", color = CYAN, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                Text(movie?.name ?: "TODO EL ENTRETENIMIENTO EN UN SOLO LUGAR",
+                    color = TXT, fontSize = if (maxWidth < 480.dp) 20.sp else 27.sp,
+                    fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(8.dp))
+                Text("Descubre pelÃ­culas, series y televisiÃ³n en vivo.",
+                    color = MUTED, fontSize = 12.sp, maxLines = 2)
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onPlay, colors = ButtonDefaults.buttonColors(containerColor = PURPLE),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)) {
+                        Text("â–¶ Reproducir", fontSize = 12.sp)
+                    }
+                    OutlinedButton(onClick = onExplore,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+                        Text("Explorar", fontSize = 12.sp)
+                    }
+                }
+            }
+            if (maxWidth > 390.dp) {
+                Box(Modifier.weight(.75f).fillMaxHeight().clip(RoundedCornerShape(17.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFF5B2A98), Color(0xFF173D61), Color(0xFF101426)))),
+                    contentAlignment = Alignment.Center) {
+                    Text("âœ¦", color = Color.White.copy(.18f), fontSize = 100.sp)
                 }
             }
         }
     }
 }
 
-private fun makeStreamUrl(server: XtreamServer, item: XtreamContent): String {
-    val base = server.baseUrl.trim().trimEnd('/')
-        .removeSuffix("/player_api.php")
-    val type = if (item.kind == XtreamKind.LIVE) "live" else "movie"
-    val extension = if (item.kind == XtreamKind.LIVE) "ts"
-        else item.containerExtension.ifBlank { "mp4" }
-    return "$base/$type/${Uri.encode(server.username)}/${Uri.encode(server.password)}/${Uri.encode(item.id)}.$extension"
+@Composable
+private fun Navigation(selected: Tab, onSelect: (Tab) -> Unit) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        val icons = listOf("âŒ‚", "ðŸ“º", "ðŸŽ¬", "â–£", "âš½", "ðŸ§¸", "â˜…", "â‡©", "ðŸ¤–", "âš™")
+        Tab.values().forEachIndexed { index, item ->
+            Column(Modifier.widthIn(min = 68.dp).clip(RoundedCornerShape(12.dp))
+                .background(if (item == selected) PURPLE.copy(.32f) else PANEL)
+                .border(1.dp, if (item == selected) VIOLET else STROKE, RoundedCornerShape(12.dp))
+                .clickable { onSelect(item) }.focusable().padding(horizontal = 9.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(icons[index], fontSize = 18.sp)
+                Text(item.label, color = TXT, fontSize = 9.sp, maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Carousel(
+    title: String, content: List<XtreamContent>, landscape: Boolean,
+    ranked: Boolean, onClick: (XtreamContent) -> Unit, empty: String
+) {
+    Column {
+        Text(title, color = TXT, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 17.dp, vertical = 3.dp))
+        if (content.isEmpty()) {
+            Text(empty, color = MUTED, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 17.dp, vertical = 8.dp))
+        } else {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 17.dp),
+                horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                content.forEachIndexed { index, item ->
+                    Column(Modifier.width(if (landscape) 205.dp else 132.dp).clickable { onClick(item) }.focusable()) {
+                        Box {
+                            Artwork(item.iconUrl, Modifier.fillMaxWidth().height(if (landscape) 112.dp else 184.dp))
+                            if (ranked) Text("${index + 1}", color = VIOLET, fontSize = 39.sp,
+                                fontWeight = FontWeight.Black, modifier = Modifier.align(Alignment.BottomStart)
+                                    .background(BG.copy(.78f), RoundedCornerShape(topEnd = 10.dp)).padding(horizontal = 6.dp))
+                        }
+                        Spacer(Modifier.height(5.dp))
+                        Text(item.name, color = TXT, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Artwork(url: String, modifier: Modifier = Modifier) {
+    val bitmap by produceState<android.graphics.Bitmap?>(null, url) {
+        value = if (url.startsWith("http://") || url.startsWith("https://")) {
+            withContext(Dispatchers.IO) {
+                try { URL(url).openStream().use { BitmapFactory.decodeStream(it) } }
+                catch (_: Exception) { null }
+            }
+        } else null
+    }
+    Box(modifier.clip(RoundedCornerShape(12.dp)).background(
+        Brush.linearGradient(listOf(Color(0xFF33215A), Color(0xFF1C2342))))
+        .border(1.dp, STROKE, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+        if (bitmap != null) Image(bitmap!!.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        else Text("M327", color = CYAN, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun CatalogSection(
+    tab: Tab, movies: List<XtreamContent>, live: List<XtreamContent>, series: List<XtreamContent>,
+    search: String, onSearch: (String) -> Unit, onBack: () -> Unit,
+    onPlay: (XtreamContent) -> Unit, onSettings: () -> Unit
+) {
+    val source = when (tab) {
+        Tab.LIVE -> live
+        Tab.MOVIES -> movies
+        Tab.SERIES -> series
+        else -> emptyList()
+    }
+    val filtered = if (search.isBlank()) source else source.filter { it.name.contains(search, true) }
+    Column(Modifier.fillMaxSize().background(BG).padding(17.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null); Text("Inicio") }
+            Spacer(Modifier.weight(1f))
+            if (tab == Tab.SETTINGS) TextButton(onClick = onSettings) { Text("Ajustes") }
+        }
+        Text(tab.label, color = TXT, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(10.dp))
+        if (tab in listOf(Tab.SPORTS, Tab.KIDS, Tab.LIST, Tab.DOWNLOADS, Tab.AI, Tab.SETTINGS)) {
+            Text(when (tab) {
+                Tab.SPORTS -> "M327 Sports: mÃ³dulo deportivo pendiente de integraciÃ³n."
+                Tab.KIDS -> "Perfil infantil disponible; filtros parentales efectivos pendientes."
+                Tab.LIST -> "Mi Lista: guardado de favoritos pendiente."
+                Tab.DOWNLOADS -> "Biblioteca de descargas pendiente."
+                Tab.AI -> "M327 AI: falta configurar e integrar el proveedor."
+                else -> "ConfiguraciÃ³n de perfil, servidor y aplicaciÃ³n."
+            }, color = MUTED)
+        } else {
+            Field(search, onSearch, "Buscar en ${tab.label}")
+            Spacer(Modifier.height(10.dp))
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(filtered, key = { "${it.kind}_${it.id}" }) { item ->
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                        .background(PANEL).clickable { onPlay(item) }.padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Artwork(item.iconUrl, Modifier.size(76.dp, 62.dp))
+                        Spacer(Modifier.width(11.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(item.name, color = TXT, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                            Text("CategorÃ­a ${item.categoryId}", color = MUTED, fontSize = 11.sp)
+                        }
+                        Text("â–¶", color = CYAN)
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
 private fun PlayerPage(title: String, url: String, onBack: () -> Unit) {
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
     val player = remember(url) {
         ExoPlayer.Builder(context).build().apply {
-            setMediaItem(MediaItem.fromUri(url))
-            prepare()
-            playWhenReady = true
+            setMediaItem(MediaItem.fromUri(url)); prepare(); playWhenReady = true
         }
     }
-    DisposableEffect(player) {
-        onDispose { player.release() }
-    }
+    DisposableEffect(player) { onDispose { player.release() } }
     Column(Modifier.fillMaxSize().background(Color.Black)) {
-        TextButton(onClick = onBack) {
-            Icon(Icons.Default.ArrowBack, contentDescription = null)
-            Text("  $title")
-        }
-        AndroidView(
-            factory = { viewContext ->
-                PlayerView(viewContext).apply { this.player = player }
-            },
-            modifier = Modifier.fillMaxWidth().weight(1f)
-        )
+        TextButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null); Text("  $title") }
+        AndroidView(factory = { PlayerView(it).apply { this.player = player } },
+            modifier = Modifier.fillMaxWidth().weight(1f))
     }
+}
+
+@Composable
+private fun Frame(
+    title: String, subtitle: String, onBack: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(Modifier.fillMaxSize().background(BG).padding(20.dp)) {
+        if (onBack != null) TextButton(onClick = onBack) {
+            Icon(Icons.Default.ArrowBack, null); Text("  VOLVER")
+        }
+        Text(title, color = TXT, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
+        Text(subtitle, color = MUTED, fontSize = 13.sp)
+        Spacer(Modifier.height(19.dp))
+        content()
+    }
+}
+
+@Composable
+private fun Field(
+    value: String, onChange: (String) -> Unit, label: String,
+    password: Boolean = false, numeric: Boolean = false
+) {
+    OutlinedTextField(
+        value = value, onValueChange = onChange, label = { Text(label) },
+        singleLine = true,
+        visualTransformation = if (password) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+        keyboardOptions = if (numeric) KeyboardOptions(keyboardType = KeyboardType.NumberPassword) else KeyboardOptions.Default,
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+@Composable
+private fun ActionButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
+    Button(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth(),
+        colors = ButtonDefaults.buttonColors(containerColor = PURPLE),
+        shape = RoundedCornerShape(13.dp)) {
+        Text(text, fontWeight = FontWeight.Bold)
+    }
+}
+
+private fun makeUrl(server: XtreamServer, item: XtreamContent): String {
+    val base = server.baseUrl.trim().trimEnd('/').removeSuffix("/player_api.php")
+    val type = if (item.kind == XtreamKind.LIVE) "live" else "movie"
+    val ext = if (item.kind == XtreamKind.LIVE) "ts" else item.containerExtension.ifBlank { "mp4" }
+    return "$base/$type/${Uri.encode(server.username)}/${Uri.encode(server.password)}/${Uri.encode(item.id)}.$ext"
 }

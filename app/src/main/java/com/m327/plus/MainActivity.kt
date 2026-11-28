@@ -329,8 +329,8 @@ private fun HomePage(
         if (tab == Tab.HOME) {
             LazyColumn(
                 Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 28.dp, top = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp)
+                contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 24.dp, top = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(11.dp)
             ) {
                 item { Hero(movies.firstOrNull(), { movies.firstOrNull()?.let { openContent(it) } }, { tab = Tab.MOVIES }) }
                 item { Navigation(tab) { tab = it } }
@@ -357,97 +357,134 @@ private fun HomePage(
     }
 }
 
+
 @Composable
 private fun Header(profileName: String, search: String, onSearch: (String) -> Unit, onProfile: () -> Unit) {
-    Row(Modifier.fillMaxWidth().background(BG).padding(horizontal = 24.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.widthIn(min = 76.dp, max = 150.dp)) {
+    Row(
+        Modifier.fillMaxWidth().background(BG).padding(horizontal = 24.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.width(205.dp)) {
             Text("M327", color = TXT, fontSize = 31.sp, fontWeight = FontWeight.Black)
-            Text("PLUS", color = VIOLET, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+            Spacer(Modifier.width(5.dp))
+            Text("PLUS", color = VIOLET, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
         }
-        Spacer(Modifier.width(9.dp))
-        Row(Modifier.weight(1f).height(48.dp).clip(CircleShape).background(Color(0xFF202035))
-            .border(1.dp, STROKE, CircleShape).padding(horizontal = 11.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.Search, null, tint = MUTED)
-            Spacer(Modifier.width(6.dp))
-            BasicTextField(search, onSearch, singleLine = true,
-                textStyle = LocalTextStyle.current.copy(color = TXT, fontSize = 12.sp),
-                decorationBox = { inner ->
-                    Box {
-                        if (search.isEmpty()) Text("Buscar pelÃ­culas, series o canales...", color = MUTED, fontSize = 11.sp)
-                        inner()
-                    }
-                }, modifier = Modifier.fillMaxWidth())
+        Row(
+            Modifier.weight(1f).height(44.dp).clip(CircleShape)
+                .background(Color(0xFF17182A)).border(1.dp, STROKE, CircleShape)
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Default.Search, null, tint = MUTED, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(9.dp))
+            Box(Modifier.fillMaxWidth()) {
+                if (search.isEmpty()) Text("Buscar pelÃ­culas, series o canales...", color = MUTED, fontSize = 13.sp)
+                BasicTextField(
+                    search, onSearch, singleLine = true,
+                    textStyle = LocalTextStyle.current.copy(color = TXT, fontSize = 13.sp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
-        IconButton(onClick = {}) { Icon(Icons.Default.Notifications, null, tint = TXT) }
-        IconButton(onClick = onProfile) { Icon(Icons.Default.Person, null, tint = TXT, modifier = Modifier.size(27.dp)) }
+        IconButton(onClick = {}) { Icon(Icons.Default.Notifications, null, tint = TXT, modifier = Modifier.size(25.dp)) }
+        IconButton(onClick = onProfile) { Icon(Icons.Default.Person, null, tint = TXT, modifier = Modifier.size(30.dp)) }
+        Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(start = 8.dp)) {
+            Text(profileName, color = TXT, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text("M327 PLUS", color = MUTED, fontSize = 9.sp)
+        }
     }
 }
+
+
 
 @Composable
 private fun Hero(movie: XtreamContent?, onPlay: () -> Unit, onExplore: () -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp)
-        .heightIn(min = 230.dp, max = 315.dp).clip(RoundedCornerShape(24.dp))
-        .background(Brush.horizontalGradient(listOf(Color(0xFF35106B), Color(0xFF172344), Color(0xFF111629))))
-        .border(1.dp, PURPLE.copy(.8f), RoundedCornerShape(22.dp))) {
-        val heroWidth = maxWidth
-        Row(Modifier.fillMaxSize().padding(19.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1.05f)) {
-                Text("ESTRENO  Â·  PELÃCULA", color = CYAN, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(8.dp))
-                Text(movie?.name ?: "TODO EL ENTRETENIMIENTO EN UN SOLO LUGAR",
-                    color = TXT, fontSize = if (heroWidth < 600.dp) 25.sp else 34.sp,
-                    lineHeight = if (heroWidth < 600.dp) 29.sp else 38.sp,
-                    fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(8.dp))
-                Text("Descubre pelÃ­culas, series y televisiÃ³n en vivo.",
-                    color = TXT.copy(alpha = .82f), fontSize = 15.sp, maxLines = 2)
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = onPlay, colors = ButtonDefaults.buttonColors(containerColor = PURPLE),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)) {
-                        Text("â–¶ Reproducir", fontSize = 12.sp)
-                    }
-                    OutlinedButton(onClick = onExplore,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
-                        Text("Explorar", fontSize = 12.sp)
-                    }
-                }
-            }
-            if (heroWidth > 390.dp) {
-                Box(Modifier.weight(1.15f).fillMaxHeight().padding(start = 14.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Brush.linearGradient(listOf(Color(0xFF5B2A98), Color(0xFF173D61), Color(0xFF101426)))),
-                    contentAlignment = Alignment.Center) {
-                    if (movie != null && movie.iconUrl.isNotBlank()) {
-                        Artwork(movie.iconUrl, Modifier.fillMaxSize())
-                    } else {
-                        Text("âœ¦", color = Color.White.copy(.22f), fontSize = 118.sp)
-                    }
-                }
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp)
+            .heightIn(min = 205.dp, max = 270.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .border(1.dp, VIOLET.copy(.85f), RoundedCornerShape(22.dp))
+            .background(Color(0xFF15152C))
+    ) {
+        val wide = maxWidth
+        if (movie != null && movie.iconUrl.isNotBlank()) {
+            Artwork(movie.iconUrl, Modifier.fillMaxSize())
+        } else {
+            Box(Modifier.fillMaxSize().background(
+                Brush.horizontalGradient(listOf(Color(0xFF32105F), Color(0xFF18274A), Color(0xFF101426)))
+            ))
+        }
+        Box(Modifier.fillMaxSize().background(
+            Brush.horizontalGradient(
+                0f to Color(0xFF100B20).copy(.98f),
+                .48f to Color(0xFF100B20).copy(.78f),
+                1f to Color.Transparent
+            )
+        ))
+        Column(
+            Modifier.fillMaxHeight().width(wide * .57f).padding(start = 28.dp, top = 22.dp, bottom = 18.dp),
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(
+                if (movie != null) "ESTRENO  Â·  PELÃCULA" else "TU ENTRETENIMIENTO",
+                color = CYAN, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                movie?.name ?: "TODO EN UN SOLO LUGAR",
+                color = TXT, fontSize = if (wide < 600.dp) 25.sp else 32.sp,
+                lineHeight = if (wide < 600.dp) 29.sp else 36.sp,
+                fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(7.dp))
+            Text(
+                "Descubre pelÃ­culas, series y televisiÃ³n en vivo.",
+                color = TXT.copy(.84f), fontSize = 13.sp, maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                Button(
+                    onClick = onPlay,
+                    colors = ButtonDefaults.buttonColors(containerColor = PURPLE),
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 7.dp)
+                ) { Text("â–¶  Reproducir", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                OutlinedButton(
+                    onClick = onExplore,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 7.dp)
+                ) { Text("ï¼‹  Mi lista", fontSize = 12.sp) }
             }
         }
     }
 }
 
+
+
 @Composable
 private fun Navigation(selected: Tab, onSelect: (Tab) -> Unit) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
         val icons = listOf("âŒ‚", "ðŸ“º", "ðŸŽ¬", "â–£", "âš½", "ðŸ§¸", "â˜…", "â‡©", "ðŸ¤–", "âš™")
         Tab.values().forEachIndexed { index, item ->
-            Column(Modifier.widthIn(min = 112.dp).clip(RoundedCornerShape(14.dp))
-                .background(if (item == selected) PURPLE.copy(.32f) else PANEL)
-                .border(1.dp, if (item == selected) VIOLET else STROKE, RoundedCornerShape(12.dp))
-                .clickable { onSelect(item) }.focusable().padding(horizontal = 12.dp, vertical = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(icons[index], fontSize = 22.sp)
-                Text(item.label, color = TXT, fontSize = 12.sp, maxLines = 1, fontWeight = FontWeight.SemiBold)
+            Column(
+                Modifier.widthIn(min = 88.dp).height(65.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (item == selected) Brush.verticalGradient(listOf(Color(0xFF5A13B7), Color(0xFF241047))) else Brush.verticalGradient(listOf(Color(0xFF17182B), Color(0xFF111222))))
+                    .border(1.dp, if (item == selected) VIOLET else STROKE, RoundedCornerShape(12.dp))
+                    .clickable { onSelect(item) }.focusable().padding(horizontal = 9.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(icons[index], fontSize = 19.sp)
+                Text(item.label, color = TXT, fontSize = 10.sp, maxLines = 1, fontWeight = FontWeight.SemiBold)
             }
         }
     }
 }
+
+
 
 @Composable
 private fun Carousel(
@@ -455,29 +492,46 @@ private fun Carousel(
     ranked: Boolean, onClick: (XtreamContent) -> Unit, empty: String
 ) {
     Column {
-        Text(title, color = TXT, fontSize = 21.sp, fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+        Text(
+            title, color = TXT, fontSize = 19.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 15.dp, end = 15.dp, bottom = 7.dp)
+        )
         if (content.isEmpty()) {
-            Text(empty, color = MUTED, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 17.dp, vertical = 8.dp))
+            Text(empty, color = MUTED, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp))
         } else {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 17.dp),
-                horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 content.forEachIndexed { index, item ->
-                    Column(Modifier.width(if (landscape) 260.dp else 158.dp).clickable { onClick(item) }.focusable()) {
-                        Box {
-                            Artwork(item.iconUrl, Modifier.fillMaxWidth().height(if (landscape) 145.dp else 218.dp))
-                            if (ranked) Text("${index + 1}", color = VIOLET, fontSize = 54.sp,
-                                fontWeight = FontWeight.Black, modifier = Modifier.align(Alignment.BottomStart)
-                                    .background(BG.copy(.78f), RoundedCornerShape(topEnd = 10.dp)).padding(horizontal = 6.dp))
+                    Column(
+                        Modifier.width(if (ranked) 205.dp else if (landscape) 220.dp else 165.dp)
+                            .clickable { onClick(item) }.focusable()
+                    ) {
+                        Box(Modifier.fillMaxWidth()) {
+                            Artwork(
+                                item.iconUrl,
+                                Modifier.fillMaxWidth().height(if (ranked) 118.dp else if (landscape) 112.dp else 145.dp)
+                            )
+                            if (ranked) {
+                                Text(
+                                    "${index + 1}",
+                                    color = VIOLET, fontSize = 45.sp, fontWeight = FontWeight.Black,
+                                    modifier = Modifier.align(Alignment.BottomStart)
+                                        .background(BG.copy(.82f), RoundedCornerShape(topEnd = 10.dp))
+                                        .padding(horizontal = 8.dp, vertical = 0.dp)
+                                )
+                            }
                         }
                         Spacer(Modifier.height(5.dp))
-                        Text(item.name, color = TXT, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(item.name, color = TXT, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
         }
     }
 }
+
 
 @Composable
 private fun Artwork(url: String, modifier: Modifier = Modifier) {

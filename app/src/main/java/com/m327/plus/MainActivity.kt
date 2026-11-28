@@ -154,7 +154,7 @@ private fun ProfilesPage(
             }
         }
         Spacer(Modifier.height(12.dp))
-        ActionButton("ï¼‹  CREAR PERFIL", onNew)
+        ActionButton("ï¼‹  CREAR PERFIL", onClick = onNew)
     }
 }
 
@@ -376,12 +376,13 @@ private fun Hero(movie: XtreamContent?, onPlay: () -> Unit, onExplore: () -> Uni
         .heightIn(min = 190.dp, max = 270.dp).clip(RoundedCornerShape(22.dp))
         .background(Brush.horizontalGradient(listOf(Color(0xFF35106B), Color(0xFF172344), Color(0xFF111629))))
         .border(1.dp, PURPLE.copy(.8f), RoundedCornerShape(22.dp))) {
+        val heroWidth = maxWidth
         Row(Modifier.fillMaxSize().padding(19.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1.2f)) {
                 Text("ESTRENO  Â·  PELÃCULA", color = CYAN, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
                 Text(movie?.name ?: "TODO EL ENTRETENIMIENTO EN UN SOLO LUGAR",
-                    color = TXT, fontSize = if (maxWidth < 480.dp) 20.sp else 27.sp,
+                    color = TXT, fontSize = if (heroWidth < 480.dp) 20.sp else 27.sp,
                     fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(8.dp))
                 Text("Descubre pelÃ­culas, series y televisiÃ³n en vivo.",
@@ -398,7 +399,7 @@ private fun Hero(movie: XtreamContent?, onPlay: () -> Unit, onExplore: () -> Uni
                     }
                 }
             }
-            if (maxWidth > 390.dp) {
+            if (heroWidth > 390.dp) {
                 Box(Modifier.weight(.75f).fillMaxHeight().clip(RoundedCornerShape(17.dp))
                     .background(Brush.linearGradient(listOf(Color(0xFF5B2A98), Color(0xFF173D61), Color(0xFF101426)))),
                     contentAlignment = Alignment.Center) {

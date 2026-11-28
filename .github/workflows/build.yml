@@ -7,6 +7,9 @@ on:
     paths:
       - 'M327-PLUS-1.6.4-INICIO-Y-CATALOGO-ESTABILIZADOS.zip'
       - '.github/workflows/build.yml'
+      - 'app/**/*.kt'
+      - 'app/**/*.xml'
+      - 'app/build.gradle.kts'
 
 permissions:
   contents: write
@@ -16,6 +19,7 @@ jobs:
     name: Extraer fuente, compilar APK y publicar Release
     runs-on: ubuntu-latest
     timeout-minutes: 60
+
     steps:
       - name: Descargar repositorio
         uses: actions/checkout@v4
@@ -24,28 +28,57 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+
           PROJECT_ZIP="M327-PLUS-1.6.4-INICIO-Y-CATALOGO-ESTABILIZADOS.zip"
-          test -f "$PROJECT_ZIP" || { echo "ERROR: No se encuentra $PROJECT_ZIP en la raíz."; exit 1; }
+
+          test -f "$PROJECT_ZIP" || {
+            echo "ERROR: No se encuentra $PROJECT_ZIP"
+            exit 1
+          }
+
           unzip -t "$PROJECT_ZIP"
+
           mkdir -p /tmp/m327-plus-source
+          mkdir -p /tmp/m327-care-backup
+
           unzip -oq "$PROJECT_ZIP" -d /tmp/m327-plus-source
+
           test -f /tmp/m327-plus-source/settings.gradle.kts
           test -f /tmp/m327-plus-source/app/build.gradle.kts
           test -f /tmp/m327-plus-source/app/src/main/AndroidManifest.xml
-          # Sustituir la fuente del proyecto en el workspace. Se conserva
-          # el workflow activo del repositorio para evitar sobrescribirlo.
+
+          # Respaldar M327 CARE antes de extraer el proyecto.
+          if [ -f app/src/main/java/com/m327/plus/data/CareDiagnostics.kt ]; then
+            cp app/src/main/java/com/m327/plus/data/CareDiagnostics.kt \
+              /tmp/m327-care-backup/CareDiagnostics.kt
+          fi
+
+          # Sustituir la aplicación por la fuente del ZIP.
           rm -rf app
           cp -a /tmp/m327-plus-source/app ./app
+
+          # Restaurar M327 CARE.
+          if [ -f /tmp/m327-care-backup/CareDiagnostics.kt ]; then
+            mkdir -p app/src/main/java/com/m327/plus/data
+            cp /tmp/m327-care-backup/CareDiagnostics.kt \
+              app/src/main/java/com/m327/plus/data/
+            echo "M327 CARE restaurado correctamente."
+          fi
+
+          # Copiar archivos principales del proyecto.
           for file in settings.gradle.kts build.gradle.kts gradle.properties README.md .gitignore; do
             if [ -f "/tmp/m327-plus-source/$file" ]; then
               cp "/tmp/m327-plus-source/$file" "./$file"
             fi
           done
+
           if [ -d /tmp/m327-plus-source/docs ]; then
             rm -rf docs
             cp -a /tmp/m327-plus-source/docs ./docs
           fi
-          echo "Fuente extraída y colocada en la raíz del workspace."
+
+          echo "Proyecto preparado correctamente."
+
           grep -n 'versionName\|versionCode\|compileSdk' app/build.gradle.kts
 
       - name: Configurar Java 17
@@ -59,57 +92,27 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+
           SDKMANAGER="$(find "$SDK_ROOT" -type f -name sdkmanager | head -n 1)"
+
           test -n "$SDKMANAGER"
+
           yes | "$SDKMANAGER" --licenses >/dev/null || true
+
           "$SDKMANAGER" --install \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0"
+
           test -d "$SDK_ROOT/platforms/android-35"
           test -d "$SDK_ROOT/build-tools/35.0.0"
 
       - name: Configurar Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
-
-      - name: Compilar APK debug
-        shell: bash
-        run: |
-          set -euo pipefail
-          gradle --no-daemon --stacktrace assembleDebug
-
-      - name: Preparar APK y SHA256
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p output
-          APK="$(find app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' -print -quit)"
-          test -n "$APK" || { echo 'ERROR: Gradle terminó sin generar APK.'; exit 1; }
-          cp "$APK" output/M327-PLUS.apk
-          (cd output && sha256sum M327-PLUS.apk > SHA256.txt)
-          ls -lh output
-
-      - name: Guardar APK como artefacto
-        uses: actions/upload-artifact@v4
-        with:
-          name: M327-PLUS-1.6.5-debug
-          path: output/*
-          if-no-files-found: error
-
-      - name: Publicar GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          TAG="m327-plus-1.6.5-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
-          gh release create "$TAG" \
-            output/M327-PLUS.apk \
-            output/SHA256.txt \
-            --title "M327 PLUS 1.6.5" \
-            --notes "Compilación del proyecto 1.6.4 extraído desde el ZIP de la raíz del repositorio."
+          gradle-version: '8.9

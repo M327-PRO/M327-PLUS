@@ -1,6 +1,7 @@
 package com.m327.plus
 
 import android.graphics.BitmapFactory
+import android.content.pm.ActivityInfo
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -63,6 +64,7 @@ private val STROKE = Color(0xFF39304F)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(
                 background = BG, surface = PANEL, primary = PURPLE,
@@ -285,6 +287,14 @@ private fun HomePage(
     var search by remember { mutableStateOf("") }
     var tab by remember { mutableStateOf(Tab.HOME) }
     var playing by remember { mutableStateOf<XtreamContent?>(null) }
+    // Historial de esta sesiÃ³n: solo incluye contenido que el usuario haya abierto.
+    val continueWatching = remember { mutableStateListOf<XtreamContent>() }
+    fun openContent(item: XtreamContent) {
+        continueWatching.removeAll { it.id == item.id && it.kind == item.kind }
+        continueWatching.add(0, item)
+        while (continueWatching.size > 20) continueWatching.removeAt(continueWatching.lastIndex)
+        playing = item
+    }
     var settings by remember { mutableStateOf(false) }
 
     LaunchedEffect(server) {
@@ -319,39 +329,44 @@ private fun HomePage(
         if (tab == Tab.HOME) {
             LazyColumn(
                 Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 25.dp),
-                verticalArrangement = Arrangement.spacedBy(15.dp)
+                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 28.dp, top = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                item { Hero(movies.firstOrNull(), { movies.firstOrNull()?.let { playing = it } }, { tab = Tab.MOVIES }) }
+                item { Hero(movies.firstOrNull(), { movies.firstOrNull()?.let { openContent(it) } }, { tab = Tab.MOVIES }) }
                 item { Navigation(tab) { tab = it } }
                 if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = PURPLE) }
                 if (error.isNotBlank()) item { Text(error, color = Color(0xFFFF7777), modifier = Modifier.padding(horizontal = 18.dp)) }
                 item {
-                    Carousel("ðŸ”¥  Top 10 mÃ¡s vistas de hoy", movies.take(10), false, true,
-                        { playing = it },
+                    Carousel("ðŸ”¥  Top 10 pelÃ­culas", movies.take(10), false, true,
+                        { openContent(it) },
                         "El servidor no entrega estadÃ­sticas de reproducciones; se muestran tÃ­tulos del catÃ¡logo, no un ranking medido.")
                 }
-                item { Carousel("ðŸŽ¬  PelÃ­culas reciÃ©n agregadas", movies.take(20), true, false, { playing = it }, "No hay pelÃ­culas disponibles.") }
-                item { Carousel("ðŸ“º  Canales mÃ¡s vistos", live.take(20), true, false, { playing = it }, "No hay canales disponibles.") }
+                item { Carousel("ðŸŽ¬  PelÃ­culas reciÃ©n agregadas", movies.take(20), true, false, { openContent(it) }, "No hay pelÃ­culas disponibles.") }
+                item { Carousel("ðŸ“º  Canales mÃ¡s vistos", live.take(20), true, false, { openContent(it) },
+                    "No hay canales disponibles. Orden del catÃ¡logo del servidor; no son mÃ©tricas de audiencia.") }
+                item { Carousel("ðŸ†  Series Top", series.take(10), false, true, { tab = Tab.SERIES },
+                    "No hay series disponibles. SelecciÃ³n del catÃ¡logo, no ranking de reproducciones.") }
                 item { Carousel("âœ¨  Series reciÃ©n agregadas", series.take(20), false, false, { tab = Tab.SERIES }, "No hay series disponibles.") }
+                item { Carousel("â–¶  Continuar viendo", continueWatching.toList(), true, false, { openContent(it) },
+                    "AquÃ­ aparecerÃ¡ el contenido que abras: pelÃ­culas, series y TV en vivo.") }
             }
         } else {
             CatalogSection(tab, movies, live, series, search, { search = it },
-                { tab = Tab.HOME }, { playing = it }, { settings = true })
+                { tab = Tab.HOME }, { openContent(it) }, { settings = true })
         }
     }
 }
 
 @Composable
 private fun Header(profileName: String, search: String, onSearch: (String) -> Unit, onProfile: () -> Unit) {
-    Row(Modifier.fillMaxWidth().background(BG).padding(horizontal = 16.dp, vertical = 9.dp),
+    Row(Modifier.fillMaxWidth().background(BG).padding(horizontal = 24.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.widthIn(min = 76.dp, max = 150.dp)) {
-            Text("M327", color = TXT, fontSize = 25.sp, fontWeight = FontWeight.Black)
-            Text("PLUS", color = CYAN, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+            Text("M327", color = TXT, fontSize = 31.sp, fontWeight = FontWeight.Black)
+            Text("PLUS", color = VIOLET, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
         }
         Spacer(Modifier.width(9.dp))
-        Row(Modifier.weight(1f).height(42.dp).clip(CircleShape).background(Color(0xFF202035))
+        Row(Modifier.weight(1f).height(48.dp).clip(CircleShape).background(Color(0xFF202035))
             .border(1.dp, STROKE, CircleShape).padding(horizontal = 11.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.Search, null, tint = MUTED)
@@ -372,21 +387,22 @@ private fun Header(profileName: String, search: String, onSearch: (String) -> Un
 
 @Composable
 private fun Hero(movie: XtreamContent?, onPlay: () -> Unit, onExplore: () -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-        .heightIn(min = 190.dp, max = 270.dp).clip(RoundedCornerShape(22.dp))
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+        .heightIn(min = 230.dp, max = 315.dp).clip(RoundedCornerShape(24.dp))
         .background(Brush.horizontalGradient(listOf(Color(0xFF35106B), Color(0xFF172344), Color(0xFF111629))))
         .border(1.dp, PURPLE.copy(.8f), RoundedCornerShape(22.dp))) {
         val heroWidth = maxWidth
         Row(Modifier.fillMaxSize().padding(19.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1.2f)) {
+            Column(Modifier.weight(1.05f)) {
                 Text("ESTRENO  Â·  PELÃCULA", color = CYAN, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
                 Text(movie?.name ?: "TODO EL ENTRETENIMIENTO EN UN SOLO LUGAR",
-                    color = TXT, fontSize = if (heroWidth < 480.dp) 20.sp else 27.sp,
+                    color = TXT, fontSize = if (heroWidth < 600.dp) 25.sp else 34.sp,
+                    lineHeight = if (heroWidth < 600.dp) 29.sp else 38.sp,
                     fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(8.dp))
                 Text("Descubre pelÃ­culas, series y televisiÃ³n en vivo.",
-                    color = MUTED, fontSize = 12.sp, maxLines = 2)
+                    color = TXT.copy(alpha = .82f), fontSize = 15.sp, maxLines = 2)
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = onPlay, colors = ButtonDefaults.buttonColors(containerColor = PURPLE),
@@ -400,10 +416,15 @@ private fun Hero(movie: XtreamContent?, onPlay: () -> Unit, onExplore: () -> Uni
                 }
             }
             if (heroWidth > 390.dp) {
-                Box(Modifier.weight(.75f).fillMaxHeight().clip(RoundedCornerShape(17.dp))
+                Box(Modifier.weight(1.15f).fillMaxHeight().padding(start = 14.dp)
+                    .clip(RoundedCornerShape(18.dp))
                     .background(Brush.linearGradient(listOf(Color(0xFF5B2A98), Color(0xFF173D61), Color(0xFF101426)))),
                     contentAlignment = Alignment.Center) {
-                    Text("âœ¦", color = Color.White.copy(.18f), fontSize = 100.sp)
+                    if (movie != null && movie.iconUrl.isNotBlank()) {
+                        Artwork(movie.iconUrl, Modifier.fillMaxSize())
+                    } else {
+                        Text("âœ¦", color = Color.White.copy(.22f), fontSize = 118.sp)
+                    }
                 }
             }
         }
@@ -412,17 +433,17 @@ private fun Hero(movie: XtreamContent?, onPlay: () -> Unit, onExplore: () -> Uni
 
 @Composable
 private fun Navigation(selected: Tab, onSelect: (Tab) -> Unit) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         val icons = listOf("âŒ‚", "ðŸ“º", "ðŸŽ¬", "â–£", "âš½", "ðŸ§¸", "â˜…", "â‡©", "ðŸ¤–", "âš™")
         Tab.values().forEachIndexed { index, item ->
-            Column(Modifier.widthIn(min = 68.dp).clip(RoundedCornerShape(12.dp))
+            Column(Modifier.widthIn(min = 112.dp).clip(RoundedCornerShape(14.dp))
                 .background(if (item == selected) PURPLE.copy(.32f) else PANEL)
                 .border(1.dp, if (item == selected) VIOLET else STROKE, RoundedCornerShape(12.dp))
-                .clickable { onSelect(item) }.focusable().padding(horizontal = 9.dp, vertical = 8.dp),
+                .clickable { onSelect(item) }.focusable().padding(horizontal = 12.dp, vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(icons[index], fontSize = 18.sp)
-                Text(item.label, color = TXT, fontSize = 9.sp, maxLines = 1)
+                Text(icons[index], fontSize = 22.sp)
+                Text(item.label, color = TXT, fontSize = 12.sp, maxLines = 1, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -434,23 +455,23 @@ private fun Carousel(
     ranked: Boolean, onClick: (XtreamContent) -> Unit, empty: String
 ) {
     Column {
-        Text(title, color = TXT, fontSize = 17.sp, fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 17.dp, vertical = 3.dp))
+        Text(title, color = TXT, fontSize = 21.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
         if (content.isEmpty()) {
             Text(empty, color = MUTED, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 17.dp, vertical = 8.dp))
         } else {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 17.dp),
                 horizontalArrangement = Arrangement.spacedBy(11.dp)) {
                 content.forEachIndexed { index, item ->
-                    Column(Modifier.width(if (landscape) 205.dp else 132.dp).clickable { onClick(item) }.focusable()) {
+                    Column(Modifier.width(if (landscape) 260.dp else 158.dp).clickable { onClick(item) }.focusable()) {
                         Box {
-                            Artwork(item.iconUrl, Modifier.fillMaxWidth().height(if (landscape) 112.dp else 184.dp))
-                            if (ranked) Text("${index + 1}", color = VIOLET, fontSize = 39.sp,
+                            Artwork(item.iconUrl, Modifier.fillMaxWidth().height(if (landscape) 145.dp else 218.dp))
+                            if (ranked) Text("${index + 1}", color = VIOLET, fontSize = 54.sp,
                                 fontWeight = FontWeight.Black, modifier = Modifier.align(Alignment.BottomStart)
                                     .background(BG.copy(.78f), RoundedCornerShape(topEnd = 10.dp)).padding(horizontal = 6.dp))
                         }
                         Spacer(Modifier.height(5.dp))
-                        Text(item.name, color = TXT, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(item.name, color = TXT, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

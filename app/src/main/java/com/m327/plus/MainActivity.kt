@@ -2,6 +2,9 @@ package com.m327.plus
 
 import android.graphics.BitmapFactory
 import android.content.pm.ActivityInfo
+import android.content.Intent
+import android.os.Build
+import android.util.Log
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -52,6 +55,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.URL
 import java.util.UUID
+import java.io.File
+import java.util.Locale
 
 private val BG = Color(0xFF080914)
 private val PANEL = Color(0xFF15182B)
@@ -66,6 +71,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        M327Care.install(this)
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
@@ -91,7 +97,7 @@ private enum class Tab(val label: String) {
 private fun M327Root() {
     val context = LocalContext.current
     val profileStore = remember { ProfileStore(context) }
-    var profiles by remember { mutableStateOf(profileStore.loadProfiles()) }
+    var profiles by remember { mutableStateOf(runCatching { profileStore.loadProfiles() }.getOrDefault(emptyList()))
     var profile by remember { mutableStateOf<UserProfile?>(null) }
     var pinProfile by remember { mutableStateOf<UserProfile?>(null) }
     var product by remember { mutableStateOf<Product?>(null) }
@@ -103,6 +109,7 @@ private fun M327Root() {
             "profiles" -> ProfilesPage(
                 profiles,
                 { page = "new" },
+                { page = "care" },
                 { selected ->
                     if (selected.pinHash.isNotEmpty()) {
                         pinProfile = selected
@@ -117,6 +124,7 @@ private fun M327Root() {
                     profiles = profileStore.loadProfiles()
                 }
             )
+            "care" -> M327CarePage(onBack = { page = "profiles" })
             "new" -> NewProfilePage(
                 onBack = { page = "profiles" },
                 onSave = { name, avatar, kids, pin ->
@@ -177,6 +185,7 @@ private fun M327Root() {
 private fun ProfilesPage(
     profiles: List<UserProfile>,
     onNew: () -> Unit,
+    onCare: () -> Unit,
     onSelect: (UserProfile) -> Unit,
     onDelete: (UserProfile) -> Unit
 ) {
@@ -217,6 +226,10 @@ private fun ProfilesPage(
         }
         Spacer(Modifier.height(10.dp))
         ActionButton("+  CREAR PERFIL", onClick = onNew)
+        Spacer(Modifier.height(6.dp))
+        TextButton(onClick = onCare, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+            Text("M327 CARE 路 DIAGN脫STICO", color = CYAN)
+        }
     }
 }
 
@@ -467,6 +480,7 @@ private fun HomePage(
     }
 
     var settings by remember { mutableStateOf(false) }
+    var care by remember { mutableStateOf(false) }
 
     LaunchedEffect(server) {
         val active = server ?: return@LaunchedEffect
@@ -500,8 +514,15 @@ private fun HomePage(
                 ActionButton("CAMBIAR SERVIDOR") { settings = false; onProducts() }
                 ActionButton("CAMBIAR PERFIL") { settings = false; onProfile() }
                 ActionButton("CONFIGURAR CONEXI脫N") { settings = false; onConfigure() }
+                Spacer(Modifier.height(10.dp))
+                ActionButton("M327 CARE 路 DIAGN脫STICO") { care = true }
             }
         }
+        return
+    }
+
+    if (care) {
+        M327CarePage(onBack = { care = false })
         return
     }
 
@@ -1019,6 +1040,108 @@ private fun ActionButton(
         shape = RoundedCornerShape(13.dp)
     ) {
         Text(text, fontWeight = FontWeight.Bold)
+    }
+}
+
+/** M327 CARE: diagn贸stico local y registro de cierres inesperados. */
+private object M327Care {
+    private const val TAG = "M327_CARE"
+    private const val CRASH_FILE = "m327-care-last-crash.txt"
+    @Volatile private var installed = false
+
+    fun install(activity: ComponentActivity) {
+        if (installed) return
+        installed = true
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            try {
+                fun redact(value: String): String = value
+                    .replace(Regex("https?://\\S+"), "[URL REDACTADA]")
+                    .replace(Regex("(?i)(password|passwd|token)=[^&\\s]+"), "[DATO REDACTADO]")
+                val report = buildString {
+                    appendLine("M327 CARE - CRASH REPORT")
+                    appendLine("Fecha: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(java.util.Date())}")
+                    appendLine("Hilo: ${thread.name}")
+                    appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
+                    appendLine("Tipo: ${error.javaClass.name}")
+                    appendLine("Mensaje: ${redact(error.message ?: "Sin mensaje")}")
+                    appendLine("\nSTACKTRACE")
+                    append(redact(error.stackTraceToString()))
+                }
+                File(activity.filesDir, CRASH_FILE).writeText(report, Charsets.UTF_8)
+                Log.e(TAG, "Se guard贸 un informe de cierre inesperado", error)
+            } catch (_: Exception) { }
+            previous?.uncaughtException(thread, error)
+        }
+    }
+
+    fun lastCrash(context: android.content.Context): String? = try {
+        File(context.filesDir, CRASH_FILE).takeIf { it.exists() }?.readText(Charsets.UTF_8)
+    } catch (_: Exception) { null }
+
+    fun buildReport(context: android.content.Context): String {
+        val info = try {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo(context.packageName, 0)
+        } catch (_: Exception) { null }
+        val freeMb = android.os.StatFs(context.filesDir.absolutePath).availableBytes / (1024L * 1024L)
+        val profileStatus = try {
+            "OK (${ProfileStore(context).loadProfiles().size} perfiles)"
+        } catch (e: Exception) {
+            "ERROR: ${e.javaClass.simpleName}: ${e.message ?: "sin detalle"}"
+        }
+        return buildString {
+            appendLine("M327 CARE - INFORME DE DIAGN脫STICO")
+            appendLine("Fecha: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(java.util.Date())}")
+            appendLine("Aplicaci贸n: ${info?.versionName ?: "desconocida"} (${info?.versionCode ?: 0})")
+            appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
+            appendLine("Dispositivo: ${Build.MANUFACTURER} ${Build.MODEL}")
+            appendLine("Almacenamiento libre: ${freeMb} MB")
+            appendLine("Persistencia de perfiles: $profileStatus")
+            appendLine("Cierre inesperado registrado: ${if (lastCrash(context) == null) "No" else "S铆"}")
+            appendLine("\nPrivacidad: no se incluyen credenciales ni contrase帽as Xtream.")
+        }
+    }
+
+    fun clearCrash(context: android.content.Context) {
+        try { File(context.filesDir, CRASH_FILE).delete() } catch (_: Exception) { }
+    }
+}
+
+@Composable
+private fun M327CarePage(onBack: () -> Unit) {
+    val context = LocalContext.current
+    var refresh by remember { mutableStateOf(0) }
+    val report = remember(refresh) { M327Care.buildReport(context) }
+    val crash = remember(refresh) { M327Care.lastCrash(context) }
+    Frame("M327 CARE", "Centro de diagn贸stico y mantenimiento", onBack) {
+        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
+            Text("ESTADO DEL SISTEMA", color = CYAN, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Text(report, color = TXT, fontSize = 13.sp, lineHeight = 19.sp)
+            Spacer(Modifier.height(14.dp))
+            Text("脷LTIMO CIERRE INESPERADO", color = if (crash == null) CYAN else Color(0xFFFF7777), fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            Text(crash ?: "No hay cierres inesperados registrados desde que M327 CARE fue instalado.",
+                color = MUTED, fontSize = 11.sp, lineHeight = 15.sp,
+                maxLines = 24, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(12.dp))
+            ActionButton("VOLVER A ANALIZAR") { refresh++ }
+            Spacer(Modifier.height(8.dp))
+            ActionButton("EXPORTAR INFORME") {
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "M327 CARE - Diagn贸stico")
+                    putExtra(Intent.EXTRA_TEXT, report + "\n\n" + (crash ?: "Sin informe de cierre."))
+                }
+                context.startActivity(Intent.createChooser(send, "Compartir informe M327 CARE"))
+            }
+            if (crash != null) {
+                TextButton(onClick = { M327Care.clearCrash(context); refresh++ }) {
+                    Text("BORRAR INFORME DE CIERRE", color = MUTED)
+                }
+            }
+        }
     }
 }
 

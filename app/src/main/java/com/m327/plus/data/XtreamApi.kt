@@ -10,14 +10,14 @@ import java.net.URL
 
 class XtreamApi {
 
-    suspend fun authenticate(server: XtreamServer): XtreamAccount =
-        withContext(Dispatchers.IO) {
-            val json = getJsonObject(server, null)
+    suspend fun authenticate(server: XtreamServer): XtreamAccount {
+        return withContext(Dispatchers.IO) {
+            val json = JSONObject(request(server, null))
             val info = json.optJSONObject("user_info")
-                ?: error("Respuesta Xtream sin user_info")
+                ?: throw IllegalStateException("Respuesta Xtream inválida")
 
             if (info.optInt("auth", 0) != 1) {
-                error("Autenticación rechazada por el servidor")
+                throw IllegalStateException("Autenticación rechazada")
             }
 
             XtreamAccount(
@@ -27,29 +27,28 @@ class XtreamApi {
                 activeConnections = info.optString("active_cons", "")
             )
         }
+    }
 
     suspend fun getCategories(
         server: XtreamServer,
         kind: XtreamKind
-    ): List<XtreamCategory> = withContext(Dispatchers.IO) {
+    ): List<XtreamCategory> {
+        return withContext(Dispatchers.IO) {
+            val array = JSONArray(request(server, kind.categoryAction))
 
-        val array = getJsonArray(server, kind.categoryAction)
+            buildList {
+                for (i in 0 until array.length()) {
+                    val item = array.optJSONObject(i) ?: continue
+                    val id = item.optString("category_id")
 
-        buildList {
-            for (i in 0 until array.length()) {
-                val item = array.optJSONObject(i) ?: continue
-                val id = item.optString("category_id")
-
-                if (id.isNotBlank()) {
-                    add(
-                        XtreamCategory(
-                            id = id,
-                            name = item.optString(
-                                "category_name",
-                                "Sin nombre"
+                    if (id.isNotBlank()) {
+                        add(
+                            XtreamCategory(
+                                id,
+                                item.optString("category_name", "Sin nombre")
                             )
                         )
-                    )
+                    }
                 }
             }
         }
@@ -58,69 +57,41 @@ class XtreamApi {
     suspend fun getContent(
         server: XtreamServer,
         kind: XtreamKind
-    ): List<XtreamContent> = withContext(Dispatchers.IO) {
+    ): List<XtreamContent> {
+        return withContext(Dispatchers.IO) {
+            val array = JSONArray(request(server, kind.itemsAction))
 
-        val array = getJsonArray(server, kind.itemsAction)
+            buildList {
+                for (i in 0 until array.length()) {
+                    val item = array.optJSONObject(i) ?: continue
 
-        buildList {
-            for (i in 0 until array.length()) {
-
-                val item = array.optJSONObject(i) ?: continue
-
-                val id = when (kind) {
-                    XtreamKind.SERIES ->
+                    val id = if (kind == XtreamKind.SERIES) {
                         item.optString("series_id")
-
-                    else ->
+                    } else {
                         item.optString("stream_id")
-                }
+                    }
 
-                if (id.isBlank()) continue
+                    if (id.isBlank()) continue
 
-                add(
-                    XtreamContent(
-                        id = id,
-                        name = item.optString("name")
-                            .ifBlank { "Contenido $id" },
-                        categoryId = item.optString("category_id"),
-                        iconUrl = item.optString("stream_icon")
-                            .ifBlank {
+                    add(
+                        XtreamContent(
+                            id = id,
+                            name = item.optString("name").ifBlank {
+                                "Contenido $id"
+                            },
+                            categoryId = item.optString("category_id"),
+                            iconUrl = item.optString("stream_icon").ifBlank {
                                 item.optString("cover")
                             },
-                        containerExtension = item.optString(
-                            "container_extension",
-                            "mp4"
-                        ),
-                        kind = kind
+                            containerExtension = item.optString(
+                                "container_extension",
+                                "mp4"
+                            ),
+                            kind = kind
+                        )
                     )
-                )
+                }
             }
-        }
-    }
-
-    private fun getJsonObject(
-        server: XtreamServer,
-        action: String?
-    ): JSONObject {
-        return try {
-            JSONObject(request(server, action))
-        } catch (e: Exception) {
-            throw IllegalStateException(
-                "Respuesta JSON no válida: ${e.message}"
-            )
-        }
-    }
-
-    private fun getJsonArray(
-        server: XtreamServer,
-        action: String
-    ): JSONArray {
-        return try {
-            JSONArray(request(server, action))
-        } catch (e: Exception) {
-            throw IllegalStateException(
-                "Respuesta de catálogo no válida: ${e.message}"
-            )
         }
     }
 
@@ -135,7 +106,7 @@ class XtreamApi {
             base.startsWith("https://", true) ||
             base.startsWith("http://", true)
         ) {
-            "La URL debe comenzar con http:// o https://"
+            "URL inválida"
         }
 
         if (base.endsWith("/player_api.php", true)) {
@@ -145,5 +116,51 @@ class XtreamApi {
         val query = buildString {
             append("username=")
             append(Uri.encode(server.username))
+            append("&password=")
+            append(Uri.encode(server.password))
 
-            append("&password="
+            if (action != null) {
+                append("&action=")
+                append(Uri.encode(action))
+            }
+        }
+
+        val connection = URL(
+            "$base/player_api.php?$query"
+        ).openConnection() as HttpURLConnection
+
+        try {
+            connection.connectTimeout = 15000
+            connection.readTimeout = 25000
+            connection.requestMethod = "GET"
+
+            connection.setRequestProperty(
+                "Accept",
+                "application/json"
+            )
+
+            val code = connection.responseCode
+
+            if (code !in 200..299) {
+                throw IllegalStateException("Error HTTP $code")
+            }
+
+            val body = connection.inputStream
+                .bufferedReader(Charsets.UTF_8)
+                .use { it.readText() }
+
+            if (body.isBlank()) {
+                throw IllegalStateException("Respuesta vacía")
+            }
+
+            if (body.length > 15_000_000) {
+                throw IllegalStateException("Respuesta demasiado grande")
+            }
+
+            return body
+
+        } finally {
+            connection.disconnect()
+        }
+    }
+}

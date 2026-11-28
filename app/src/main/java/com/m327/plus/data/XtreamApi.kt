@@ -1,113 +1,215 @@
 package com.m327.plus.data
 
 import android.net.Uri
+import android.util.JsonReader
+import android.util.JsonToken
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
+import java.io.FilterInputStream
+import java.io.InputStream
+import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 
+/**
+ * Xtream API client.
+ *
+ * JSON arrays are parsed item-by-item. This avoids creating a second,
+ * enormous String/JSONArray copy of the server catalogue in memory.
+ */
 class XtreamApi {
 
-    suspend fun authenticate(server: XtreamServer): XtreamAccount {
-        return withContext(Dispatchers.IO) {
-            val json = JSONObject(request(server, null))
-            val info = json.optJSONObject("user_info")
-                ?: throw IllegalStateException("Respuesta Xtream inválida")
-
-            if (info.optInt("auth", 0) != 1) {
-                throw IllegalStateException("Autenticación rechazada")
-            }
-
-            XtreamAccount(
-                status = info.optString("status", "Desconocido"),
-                expiryDate = info.optString("exp_date", ""),
-                maxConnections = info.optString("max_connections", ""),
-                activeConnections = info.optString("active_cons", "")
-            )
-        }
+    companion object {
+        // Absolute safety ceiling. The stream is stopped before allocating beyond it.
+        private const val MAX_RESPONSE_BYTES = 128L * 1024L * 1024L
+        private const val MAX_AUTH_BYTES = 1024L * 1024L
+        private const val MAX_ITEMS = 20_000
     }
+
+    suspend fun authenticate(server: XtreamServer): XtreamAccount =
+        withContext(Dispatchers.IO) {
+            val connection = openConnection(server, null)
+            try {
+                val reader = JsonReader(
+                    InputStreamReader(
+                        LimitedInputStream(connection.inputStream, MAX_AUTH_BYTES),
+                        Charsets.UTF_8
+                    )
+                )
+                reader.use {
+                    var result: XtreamAccount? = null
+                    it.beginObject()
+                    while (it.hasNext()) {
+                        when (it.nextName()) {
+                            "user_info" -> {
+                                var auth = 0
+                                var status = "Desconocido"
+                                var expiry = ""
+                                var maxConnections = ""
+                                var activeConnections = ""
+                                if (it.peek() == JsonToken.NULL) {
+                                    it.nextNull()
+                                } else {
+                                    it.beginObject()
+                                    while (it.hasNext()) {
+                                        when (it.nextName()) {
+                                            "auth" -> auth = readString(it).toIntOrNull() ?: 0
+                                            "status" -> status = readString(it)
+                                            "exp_date" -> expiry = readString(it)
+                                            "max_connections" -> maxConnections = readString(it)
+                                            "active_cons" -> activeConnections = readString(it)
+                                            else -> it.skipValue()
+                                        }
+                                    }
+                                    it.endObject()
+                                }
+                                result = if (auth == 1) {
+                                    XtreamAccount(
+                                        status = status,
+                                        expiryDate = expiry,
+                                        maxConnections = maxConnections,
+                                        activeConnections = activeConnections
+                                    )
+                                } else {
+                                    throw IllegalStateException("Autenticación rechazada")
+                                }
+                            }
+                            else -> it.skipValue()
+                        }
+                    }
+                    it.endObject()
+                    result ?: throw IllegalStateException("Respuesta Xtream inválida")
+                }
+            } finally {
+                connection.disconnect()
+            }
+        }
 
     suspend fun getCategories(
         server: XtreamServer,
         kind: XtreamKind
-    ): List<XtreamCategory> {
-        return withContext(Dispatchers.IO) {
-            val array = JSONArray(request(server, kind.categoryAction))
-
-            buildList {
-                for (i in 0 until array.length()) {
-                    val item = array.optJSONObject(i) ?: continue
-                    val id = item.optString("category_id")
-
-                    if (id.isNotBlank()) {
-                        add(
-                            XtreamCategory(
-                                id,
-                                item.optString("category_name", "Sin nombre")
-                            )
+    ): List<XtreamCategory> = withContext(Dispatchers.IO) {
+        val connection = openConnection(server, kind.categoryAction)
+        try {
+            val result = ArrayList<XtreamCategory>()
+            val reader = JsonReader(
+                InputStreamReader(
+                    LimitedInputStream(connection.inputStream, MAX_RESPONSE_BYTES),
+                    Charsets.UTF_8
+                )
+            )
+            reader.use {
+                it.beginArray()
+                while (it.hasNext()) {
+                    if (result.size >= MAX_ITEMS) {
+                        throw IllegalStateException(
+                            "El servidor devolvió más de $MAX_ITEMS categorías; se detuvo la carga para proteger la memoria."
                         )
                     }
+                    var id = ""
+                    var name = "Sin nombre"
+                    it.beginObject()
+                    while (it.hasNext()) {
+                        when (it.nextName()) {
+                            "category_id" -> id = readString(it)
+                            "category_name" -> name = readString(it)
+                            else -> it.skipValue()
+                        }
+                    }
+                    it.endObject()
+                    if (id.isNotBlank()) result.add(XtreamCategory(id, name))
                 }
+                it.endArray()
             }
+            result
+        } finally {
+            connection.disconnect()
         }
     }
 
     suspend fun getContent(
         server: XtreamServer,
         kind: XtreamKind
-    ): List<XtreamContent> {
-        return withContext(Dispatchers.IO) {
-            val array = JSONArray(request(server, kind.itemsAction))
-
-            buildList {
-                for (i in 0 until array.length()) {
-                    val item = array.optJSONObject(i) ?: continue
-
-                    val id = if (kind == XtreamKind.SERIES) {
-                        item.optString("series_id")
-                    } else {
-                        item.optString("stream_id")
+    ): List<XtreamContent> = withContext(Dispatchers.IO) {
+        val connection = openConnection(server, kind.itemsAction)
+        try {
+            val result = ArrayList<XtreamContent>()
+            val reader = JsonReader(
+                InputStreamReader(
+                    LimitedInputStream(connection.inputStream, MAX_RESPONSE_BYTES),
+                    Charsets.UTF_8
+                )
+            )
+            reader.use {
+                it.beginArray()
+                while (it.hasNext()) {
+                    if (result.size >= MAX_ITEMS) {
+                        throw IllegalStateException(
+                            "El servidor devolvió más de $MAX_ITEMS elementos en ${kind.name}; se detuvo la carga para proteger la memoria."
+                        )
                     }
 
-                    if (id.isBlank()) continue
+                    var id = ""
+                    var name = ""
+                    var categoryId = ""
+                    var iconUrl = ""
+                    var extension = "mp4"
 
-                    add(
-                        XtreamContent(
-                            id = id,
-                            name = item.optString("name").ifBlank {
-                                "Contenido $id"
-                            },
-                            categoryId = item.optString("category_id"),
-                            iconUrl = item.optString("stream_icon").ifBlank {
-                                item.optString("cover")
-                            },
-                            containerExtension = item.optString(
-                                "container_extension",
-                                "mp4"
-                            ),
-                            kind = kind
+                    it.beginObject()
+                    while (it.hasNext()) {
+                        when (it.nextName()) {
+                            "series_id" -> {
+                                if (kind == XtreamKind.SERIES) id = readString(it)
+                                else it.skipValue()
+                            }
+                            "stream_id" -> {
+                                if (kind != XtreamKind.SERIES) id = readString(it)
+                                else it.skipValue()
+                            }
+                            "name" -> name = readString(it)
+                            "category_id" -> categoryId = readString(it)
+                            "stream_icon", "cover" -> {
+                                val value = readString(it)
+                                if (value.isNotBlank()) iconUrl = value
+                            }
+                            "container_extension" -> {
+                                extension = readString(it).ifBlank { "mp4" }
+                            }
+                            else -> it.skipValue()
+                        }
+                    }
+                    it.endObject()
+
+                    if (id.isNotBlank()) {
+                        result.add(
+                            XtreamContent(
+                                id = id,
+                                name = name.ifBlank { "Contenido $id" },
+                                categoryId = categoryId,
+                                iconUrl = iconUrl,
+                                containerExtension = extension,
+                                kind = kind
+                            )
                         )
-                    )
+                    }
                 }
+                it.endArray()
             }
+            result
+        } finally {
+            connection.disconnect()
         }
     }
 
-    private fun request(
+    private fun openConnection(
         server: XtreamServer,
         action: String?
-    ): String {
-
+    ): HttpURLConnection {
         var base = server.baseUrl.trim().trimEnd('/')
-
         require(
             base.startsWith("https://", true) ||
-            base.startsWith("http://", true)
-        ) {
-            "URL inválida"
-        }
+                base.startsWith("http://", true)
+        ) { "URL inválida" }
 
         if (base.endsWith("/player_api.php", true)) {
             base = base.removeSuffix("/player_api.php")
@@ -118,49 +220,69 @@ class XtreamApi {
             append(Uri.encode(server.username))
             append("&password=")
             append(Uri.encode(server.password))
-
             if (action != null) {
                 append("&action=")
                 append(Uri.encode(action))
             }
         }
 
-        val connection = URL(
-            "$base/player_api.php?$query"
-        ).openConnection() as HttpURLConnection
+        val connection = (URL("$base/player_api.php?$query")
+            .openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15000
+            readTimeout = 30000
+            requestMethod = "GET"
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Accept-Encoding", "identity")
+            instanceFollowRedirects = true
+        }
 
-        try {
-            connection.connectTimeout = 15000
-            connection.readTimeout = 25000
-            connection.requestMethod = "GET"
-
-            connection.setRequestProperty(
-                "Accept",
-                "application/json"
-            )
-
-            val code = connection.responseCode
-
-            if (code !in 200..299) {
-                throw IllegalStateException("Error HTTP $code")
-            }
-
-            val body = connection.inputStream
-                .bufferedReader(Charsets.UTF_8)
-                .use { it.readText() }
-
-            if (body.isBlank()) {
-                throw IllegalStateException("Respuesta vacía")
-            }
-
-            if (body.length > 15_000_000) {
-                throw IllegalStateException("Respuesta demasiado grande")
-            }
-
-            return body
-
-        } finally {
+        val code = connection.responseCode
+        if (code !in 200..299) {
             connection.disconnect()
+            throw IllegalStateException("Error HTTP $code")
+        }
+        return connection
+    }
+
+    private fun readString(reader: JsonReader): String =
+        when (reader.peek()) {
+            JsonToken.STRING, JsonToken.NUMBER -> reader.nextString()
+            JsonToken.BOOLEAN -> reader.nextBoolean().toString()
+            JsonToken.NULL -> {
+                reader.nextNull()
+                ""
+            }
+            else -> {
+                reader.skipValue()
+                ""
+            }
+        }
+
+    private class LimitedInputStream(
+        input: InputStream,
+        private val maxBytes: Long
+    ) : FilterInputStream(input) {
+        private var bytesRead = 0L
+
+        override fun read(): Int {
+            val value = super.read()
+            if (value >= 0) count(1)
+            return value
+        }
+
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            val value = super.read(buffer, offset, length)
+            if (value > 0) count(value.toLong())
+            return value
+        }
+
+        private fun count(amount: Long) {
+            bytesRead += amount
+            if (bytesRead > maxBytes) {
+                throw IllegalStateException(
+                    "La respuesta del servidor supera el límite seguro de 128 MB."
+                )
+            }
         }
     }
 }

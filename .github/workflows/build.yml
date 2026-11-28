@@ -38,14 +38,16 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Instalar Android SDK y paquetes requeridos
+      - name: Preparar Android SDK y aceptar licencias
         uses: android-actions/setup-android@v3
         with:
-          packages: |
-            platform-tools
-            platforms;android-35
-            build-tools;35.0.0
+          packages: 'platform-tools'
           accept-android-sdk-licenses: true
+
+      - name: Instalar plataforma y Build Tools
+        shell: bash
+        run: |
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
 
       - name: Verificar SDK instalado
         run: |

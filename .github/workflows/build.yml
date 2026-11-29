@@ -1,4 +1,4 @@
-name: M327 PLUS - Build desde ZIP
+name: M327 PLUS - Build desde ZIP verificado
 
 on:
   workflow_dispatch:
@@ -12,6 +12,7 @@ permissions:
 
 jobs:
   build:
+    name: Compilar M327 PLUS
     runs-on: ubuntu-latest
 
     steps:
@@ -24,7 +25,7 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Seleccionar ZIP M327 PLUS
+      - name: Seleccionar ZIP M327 PLUS 1.7.2
         id: select
         shell: bash
         run: |
@@ -33,36 +34,12 @@ jobs:
           ZIP="./M327-PLUS-1.7.2-XTREAM-SYNC-MEJORADO.zip"
 
           if [ ! -f "$ZIP" ]; then
-            echo "::error::No se encontró el ZIP: $ZIP"
+            echo "::error::No existe el ZIP requerido: $ZIP"
             exit 1
           fi
 
-          echo "ZIP seleccionado: $ZIP"
+          echo "Archivo seleccionado: $ZIP"
           echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
-        id: select
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          mapfile -t FILES < <(
-            find . -maxdepth 1 -type f \
-              -iname 'M327-PLUS*.zip' \
-              ! -iname '*M327-PRO*' | sort
-          )
-
-          if [ "${#FILES[@]}" -eq 0 ]; then
-            echo "::error::No se encontró ningún ZIP M327-PLUS."
-            exit 1
-          fi
-
-          if [ "${#FILES[@]}" -gt 1 ]; then
-            echo "::error::Hay varios ZIP M327-PLUS. Deja solamente el que deseas compilar."
-            printf '%s\n' "${FILES[@]}"
-            exit 1
-          fi
-
-          echo "ZIP seleccionado: ${FILES[0]}"
-          echo "zip=${FILES[0]}" >> "$GITHUB_OUTPUT"
 
       - name: Extraer y localizar proyecto Android
         id: project
@@ -71,66 +48,63 @@ jobs:
           set -euo pipefail
 
           mkdir -p source
-          unzip -q "${{ steps.select.outputs.zip }}" -d source
 
-          mapfile -t ROOTS < <(
-            find source -type f \
-              \( -name settings.gradle -o -name settings.gradle.kts \) \
-              -printf '%h\n' | sort -u
-          )
+          unzip -q "${{ steps.select.outputs.zip }}" -d source
 
           PROJECT=""
 
-          for DIR in "${ROOTS[@]}"; do
+          while IFS= read -r SETTINGS; do
+            DIR="$(dirname "$SETTINGS")"
+
             if [ -f "$DIR/app/build.gradle" ] || \
                [ -f "$DIR/app/build.gradle.kts" ]; then
               PROJECT="$DIR"
               break
             fi
-          done
+          done < <(
+            find source -type f \
+              \( -name settings.gradle -o -name settings.gradle.kts \)
+          )
 
           if [ -z "$PROJECT" ]; then
-            echo "::error::El ZIP no contiene un proyecto Android con settings.gradle y app/build.gradle."
-            find source -maxdepth 4 -type f | head -100
+            echo "::error::No se encontró un proyecto Android válido."
+            find source -maxdepth 5 -type f | head -100
             exit 1
           fi
 
           echo "Proyecto encontrado: $PROJECT"
           echo "dir=$PROJECT" >> "$GITHUB_OUTPUT"
 
-      - name: Preparar Gradle 8.13 si falta Wrapper
-        working-directory: ${{ steps.project.outputs.dir }}
+      - name: Instalar Gradle 8.13
         shell: bash
         run: |
           set -euo pipefail
 
-          if [ -f gradlew ] && [ -f gradle/wrapper/gradle-wrapper.properties ]; then
-            chmod +x gradlew
-            echo "Se utilizará el Gradle Wrapper del proyecto."
-          else
-            echo "No hay Gradle Wrapper. Instalando Gradle 8.13."
+          cd "$RUNNER_TEMP"
 
-            cd "$RUNNER_TEMP"
-            curl -fL \
-              https://services.gradle.org/distributions/gradle-8.13-bin.zip \
-              -o gradle-8.13-bin.zip
+          curl -fL \
+            https://services.gradle.org/distributions/gradle-8.13-bin.zip \
+            -o gradle-8.13-bin.zip
 
-            unzip -q gradle-8.13-bin.zip
-            echo "$RUNNER_TEMP/gradle-8.13/bin" >> "$GITHUB_PATH"
-          fi
+          unzip -q gradle-8.13-bin.zip
+
+          echo "$RUNNER_TEMP/gradle-8.13/bin" >> "$GITHUB_PATH"
+
+          gradle --version
 
       - name: Configurar Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Instalar componentes Android
         shell: bash
         run: |
           set -euo pipefail
 
-          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
-          echo "Android SDK: $SDK"
-
-          SDKMANAGER=$(find "$SDK/cmdline-tools" -name sdkmanager -type f | head -1)
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" \
+            -name sdkmanager -type f | head -1)"
 
           if [ -z "$SDKMANAGER" ]; then
-            echo "::error::No se encontró sdkmanager en el Android SDK."
+            echo "::error::No se encontró sdkmanager."
             exit 1
           fi
 
@@ -139,7 +113,28 @@ jobs:
           "$SDKMANAGER" \
             "platform-tools" \
             "platforms;android-35" \
-            "build-tools;35.0.0"
+            "platforms;android-36" \
+            "build-tools;35.0.0" \
+            "build-tools;36.0.0"
+
+      - name: Validar estructura del proyecto
+        working-directory: ${{ steps.project.outputs.dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [ ! -d app/src ]; then
+            echo "::error::No existe app/src."
+            exit 1
+          fi
+
+          if [ ! -f app/build.gradle ] && \
+             [ ! -f app/build.gradle.kts ]; then
+            echo "::error::Falta la configuración Gradle de app."
+            exit 1
+          fi
+
+          echo "Estructura Android validada."
 
       - name: Compilar M327 PLUS
         working-directory: ${{ steps.project.outputs.dir }}
@@ -147,30 +142,45 @@ jobs:
         run: |
           set -euo pipefail
 
-          if [ -f gradlew ] && [ -f gradle/wrapper/gradle-wrapper.properties ]; then
-            ./gradlew --no-daemon assembleDebug
-          else
-            gradle --no-daemon assembleDebug
-          fi
+          gradle --no-daemon --stacktrace assembleDebug
 
-      - name: Localizar APK
-        id: apk
+      - name: Localizar y verificar APK
         working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
         run: |
           set -euo pipefail
 
-          APK=$(find app/build/outputs/apk -type f -name '*.apk' | head -1)
+          APK="$(find app/build/outputs/apk \
+            -type f -name '*.apk' | head -1)"
 
           if [ -z "$APK" ]; then
-            echo "::error::La compilación terminó sin generar APK."
+            echo "::error::No se generó ningún APK."
             exit 1
           fi
 
-          mkdir -p "$GITHUB_WORKSPACE/result"
-          cp "$APK" "$GITHUB_WORKSPACE/result/M327-PLUS-debug.apk"
+          AAPT="$(find "$ANDROID_HOME/build-tools" \
+            -name aapt -type f | sort -V | tail -1)"
 
-          echo "APK generado: $APK"
+          if [ -z "$AAPT" ]; then
+            echo "::error::No se encontró aapt."
+            exit 1
+          fi
+
+          BADGING="$("$AAPT" dump badging "$APK")"
+
+          echo "$BADGING"
+
+          echo "$BADGING" | grep -q "package: name='com.m327.plus'" || {
+            echo "::error::El APK no tiene el identificador com.m327.plus."
+            exit 1
+          }
+
+          mkdir -p "$GITHUB_WORKSPACE/result"
+
+          cp "$APK" \
+            "$GITHUB_WORKSPACE/result/M327-PLUS-debug.apk"
+
+          echo "APK verificado correctamente."
 
       - name: Publicar APK
         uses: actions/upload-artifact@v4
@@ -178,3 +188,4 @@ jobs:
           name: M327-PLUS-APK
           path: result/M327-PLUS-debug.apk
           if-no-files-found: error
+          retention-days: 14

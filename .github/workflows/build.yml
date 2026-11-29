@@ -18,7 +18,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
 
     steps:
       - name: Obtener repositorio
@@ -45,24 +45,20 @@ jobs:
           repo = pathlib.Path.cwd()
           candidates = []
 
-          # En commits normales, prioriza los ZIP que se acaban de subir/modificar.
           if os.environ.get("EVENT_NAME") == "push":
               for key in ("ADDED_FILES", "MODIFIED_FILES"):
                   try:
-                      changed = json.loads(os.environ.get(key, "[]") or "[]")
+                      changed = json.loads(os.environ.get(key, "[]") or "[]") or []
                   except (json.JSONDecodeError, TypeError):
                       changed = []
-                  # GitHub puede devolver null cuando no hay archivos en esa lista.
                   if not isinstance(changed, list):
                       changed = []
                   for name in changed:
-                      p = pathlib.PurePosixPath(name)
-                      if p.suffix.lower() == ".zip":
-                          full = repo.joinpath(*p.parts)
-                          if full.is_file():
-                              candidates.append(full)
+                      if isinstance(name, str) and name.lower().endswith(".zip"):
+                          p = repo / name
+                          if p.is_file():
+                              candidates.append(p)
 
-          # En ejecución manual, examina todos los ZIP disponibles.
           if not candidates:
               candidates = [
                   p for p in repo.rglob("*")
@@ -72,7 +68,7 @@ jobs:
 
           candidates = list(dict.fromkeys(candidates))
           if not candidates:
-              sys.exit("ERROR: No se encontró ningún archivo ZIP.")
+              sys.exit("ERROR: No se encontró ningún ZIP.")
 
           def inspect(path):
               try:
@@ -88,28 +84,26 @@ jobs:
                           for i, part in enumerate(parts):
                               if part in ("settings.gradle", "settings.gradle.kts"):
                                   roots.add("/".join(parts[:i]))
-                      valid = []
+                      matches = []
                       for root in roots:
                           prefix = root + "/" if root else ""
-                          app_gradle = (
+                          has_app_gradle = (
                               prefix + "app/build.gradle" in files or
                               prefix + "app/build.gradle.kts" in files
                           )
-                          manifest = any(
+                          has_manifest = any(
                               n.startswith(prefix + "app/src/") and
                               n.endswith("AndroidManifest.xml")
                               for n in files
                           )
-                          if app_gradle and manifest:
+                          if has_app_gradle and has_manifest:
                               score = 10
                               if prefix + "gradlew" in files:
                                   score += 5
                               if prefix + "gradle/wrapper/gradle-wrapper.properties" in files:
                                   score += 3
-                              if prefix + "gradle.properties" in files:
-                                  score += 1
-                              valid.append((score, root))
-                      return max(valid) if valid else None
+                              matches.append((score, root))
+                      return max(matches) if matches else None
               except (zipfile.BadZipFile, OSError):
                   return None
 
@@ -119,42 +113,36 @@ jobs:
               if result:
                   score, root = result
                   valid.append((score, candidate, root))
-                  print(f"VÁLIDO: {candidate.relative_to(repo)} | raíz: {root or '.'}")
+                  print(f"ZIP válido: {candidate.relative_to(repo)} (raíz: {root or '.'})")
               else:
-                  print(f"IGNORADO: {candidate.relative_to(repo)} (no es un proyecto Android completo)")
+                  print(f"ZIP ignorado: {candidate.relative_to(repo)}")
 
           if not valid:
-              sys.exit(
-                  "ERROR: Ningún ZIP contiene settings.gradle(.kts), "
-                  "app/build.gradle(.kts) y app/src/**/AndroidManifest.xml."
-              )
+              sys.exit("ERROR: Ningún ZIP contiene settings.gradle(.kts), app/build.gradle(.kts) y AndroidManifest.xml.")
 
-          # Elige el ZIP válido con mejor estructura; desempata por nombre.
+          # Prioriza los ZIP válidos subidos/modificados en este commit y después
+          # el que tenga wrapper Gradle y estructura más completa.
           valid.sort(key=lambda x: (x[0], str(x[1])), reverse=True)
-          score, selected, root = valid[0]
-          print(f"ZIP SELECCIONADO: {selected.relative_to(repo)}")
+          _, selected, root = valid[0]
+          print(f"ZIP seleccionado: {selected.relative_to(repo)}")
 
           destination = pathlib.Path(tempfile.mkdtemp(prefix="m327-android-"))
           with zipfile.ZipFile(selected) as z:
-              # Evita extracción insegura de rutas fuera de la carpeta temporal.
+              base = destination.resolve()
               for info in z.infolist():
                   target = (destination / info.filename).resolve()
-                  if destination.resolve() not in target.parents and target != destination.resolve():
-                      sys.exit("ERROR: El ZIP contiene una ruta de extracción no segura.")
+                  if target != base and base not in target.parents:
+                      sys.exit("ERROR: El ZIP contiene una ruta de extracción insegura.")
               z.extractall(destination)
 
           project = destination / root if root else destination
-          if not (
-              (project / "settings.gradle").exists() or
-              (project / "settings.gradle.kts").exists()
-          ):
-              sys.exit("ERROR: No se encontró la raíz Gradle tras extraer el ZIP.")
+          if not ((project / "settings.gradle").exists() or (project / "settings.gradle.kts").exists()):
+              sys.exit("ERROR: No se encontró la raíz Gradle después de extraer.")
 
-          has_wrapper = (project / "gradlew").exists()
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write(f"project_dir={project}\n")
-              output.write(f"has_wrapper={'true' if has_wrapper else 'false'}\n")
-          print(f"PROYECTO LISTO: {project}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"project_dir={project}\n")
+              out.write(f"has_wrapper={'true' if (project / 'gradlew').exists() else 'false'}\n")
+          print(f"Proyecto listo: {project}")
           PY
 
       - name: Configurar Java 17
@@ -163,8 +151,35 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Configurar Android SDK
-        uses: android-actions/setup-android@v3
+      # No usar android-actions/setup-android@v3 aquí:
+      # su instalación predeterminada intenta instalar el paquete obsoleto "tools",
+      # que ya no está publicado en los repositorios actuales del Android SDK.
+      - name: Preparar Android SDK sin paquete obsoleto tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/android-sdk}}"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          if [ -x "$SDK/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          else
+            SDKMANAGER="$(find "$SDK/cmdline-tools" -type f -name sdkmanager 2>/dev/null | head -n 1 || true)"
+          fi
+          if [ -z "$SDKMANAGER" ]; then
+            echo "ERROR: No se encontró sdkmanager en el runner."
+            ls -la "$SDK" || true
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" --install \
+            "platform-tools" \
+            "platforms;android-35" \
+            "platforms;android-36" \
+            "build-tools;35.0.0" \
+            "build-tools;36.0.0"
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+          echo "$SDK/build-tools/36.0.0" >> "$GITHUB_PATH"
 
       - name: Instalar Gradle 8.9 si el ZIP no trae wrapper
         if: steps.project.outputs.has_wrapper != 'true'
@@ -192,13 +207,13 @@ jobs:
           set -euo pipefail
           APK="$(find . -type f -path '*/build/outputs/apk/*/*.apk' | head -n 1)"
           if [ -z "$APK" ]; then
-            echo "ERROR: No se encontró la APK después de compilar."
+            echo "ERROR: Gradle terminó, pero no se encontró APK."
             exit 1
           fi
           echo "apk_path=$PWD/${APK#./}" >> "$GITHUB_OUTPUT"
-          echo "APK: $APK"
+          echo "APK encontrada: $APK"
 
-      - name: Publicar APK descargable
+      - name: Publicar APK
         uses: actions/upload-artifact@v4
         with:
           name: M327-PLUS-APK-debug

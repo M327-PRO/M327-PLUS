@@ -120,8 +120,6 @@ jobs:
           if not valid:
               sys.exit("ERROR: Ningún ZIP contiene settings.gradle(.kts), app/build.gradle(.kts) y AndroidManifest.xml.")
 
-          # Prioriza los ZIP válidos subidos/modificados en este commit y después
-          # el que tenga wrapper Gradle y estructura más completa.
           valid.sort(key=lambda x: (x[0], str(x[1])), reverse=True)
           _, selected, root = valid[0]
           print(f"ZIP seleccionado: {selected.relative_to(repo)}")
@@ -139,9 +137,10 @@ jobs:
           if not ((project / "settings.gradle").exists() or (project / "settings.gradle.kts").exists()):
               sys.exit("ERROR: No se encontró la raíz Gradle después de extraer.")
 
+          has_wrapper = (project / "gradlew").exists()
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
               out.write(f"project_dir={project}\n")
-              out.write(f"has_wrapper={'true' if (project / 'gradlew').exists() else 'false'}\n")
+              out.write(f"has_wrapper={'true' if has_wrapper else 'false'}\n")
           print(f"Proyecto listo: {project}")
           PY
 
@@ -151,10 +150,7 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # No usar android-actions/setup-android@v3 aquí:
-      # su instalación predeterminada intenta instalar el paquete obsoleto "tools",
-      # que ya no está publicado en los repositorios actuales del Android SDK.
-      - name: Preparar Android SDK sin paquete obsoleto tools
+      - name: Preparar Android SDK
         shell: bash
         run: |
           set -euo pipefail
@@ -167,8 +163,7 @@ jobs:
             SDKMANAGER="$(find "$SDK/cmdline-tools" -type f -name sdkmanager 2>/dev/null | head -n 1 || true)"
           fi
           if [ -z "$SDKMANAGER" ]; then
-            echo "ERROR: No se encontró sdkmanager en el runner."
-            ls -la "$SDK" || true
+            echo "ERROR: No se encontró sdkmanager."
             exit 1
           fi
           yes | "$SDKMANAGER" --licenses >/dev/null || true
@@ -181,11 +176,41 @@ jobs:
           echo "$SDK/platform-tools" >> "$GITHUB_PATH"
           echo "$SDK/build-tools/36.0.0" >> "$GITHUB_PATH"
 
-      - name: Instalar Gradle 8.9 si el ZIP no trae wrapper
+      # El log del proyecto indicó que Android Gradle Plugin requiere como mínimo
+      # Gradle 8.13. Si el wrapper del ZIP es anterior, se eleva a 8.13.
+      # Si es 8.13 o superior, se conserva la versión del proyecto.
+      - name: Ajustar Gradle Wrapper a la versión mínima compatible
+        if: steps.project.outputs.has_wrapper == 'true'
+        working-directory: ${{ steps.project.outputs.project_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROPS="gradle/wrapper/gradle-wrapper.properties"
+          if [ ! -f "$PROPS" ]; then
+            echo "ERROR: Existe gradlew pero falta $PROPS."
+            exit 1
+          fi
+          CURRENT="$(grep -Eo 'gradle-[0-9]+(\.[0-9]+)*(-[a-zA-Z0-9]+)?-(bin|all)\.zip' "$PROPS" | head -n 1 | sed -E 's/^gradle-//; s/-(bin|all)\.zip$//')"
+          if [ -z "$CURRENT" ]; then
+            echo "ERROR: No se pudo leer la versión Gradle del wrapper."
+            cat "$PROPS"
+            exit 1
+          fi
+          echo "Gradle Wrapper detectado: $CURRENT"
+          LOW="$(printf '%s\n%s\n' "$CURRENT" "8.13" | sort -V | head -n 1)"
+          if [ "$LOW" != "8.13" ]; then
+            echo "Actualizando wrapper de $CURRENT a 8.13 por requisito del Android Gradle Plugin."
+            sed -i -E 's#gradle-[0-9]+(\.[0-9]+)*(-[a-zA-Z0-9]+)?-(bin|all)\.zip#gradle-8.13-bin.zip#' "$PROPS"
+          else
+            echo "El wrapper ya cumple el mínimo 8.13; se conserva."
+          fi
+          cat "$PROPS"
+
+      - name: Instalar Gradle 8.13 si el ZIP no trae wrapper
         if: steps.project.outputs.has_wrapper != 'true'
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.13'
 
       - name: Compilar APK Debug
         working-directory: ${{ steps.project.outputs.project_dir }}

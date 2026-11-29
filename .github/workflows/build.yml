@@ -50,7 +50,10 @@ jobs:
               for key in ("ADDED_FILES", "MODIFIED_FILES"):
                   try:
                       changed = json.loads(os.environ.get(key, "[]") or "[]")
-                  except json.JSONDecodeError:
+                  except (json.JSONDecodeError, TypeError):
+                      changed = []
+                  # GitHub puede devolver null cuando no hay archivos en esa lista.
+                  if not isinstance(changed, list):
                       changed = []
                   for name in changed:
                       p = pathlib.PurePosixPath(name)

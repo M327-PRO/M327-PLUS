@@ -1,16 +1,16 @@
-name: M327 PLUS - Compilador Inteligente 327
+name: M327 PLUS - Compilador Inteligente FIX2
 
 on:
   workflow_dispatch:
     inputs:
       zip_name:
-        description: 'Nombre del ZIP (opcional)'
+        description: 'ZIP específico (dejar vacío para usar el último)'
         required: false
         type: string
 
   push:
     paths:
-      - '*.zip'
+      - 'M327-PLUS*.zip'
       - '.github/workflows/build.yml'
 
 permissions:
@@ -28,14 +28,10 @@ jobs:
 
     steps:
 
-      # 1. Obtener repositorio
-
       - name: Obtener repositorio
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
-      # 2. Java
 
       - name: Configurar Java 17
         uses: actions/setup-java@v4
@@ -43,9 +39,7 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # 3. Detectar ZIP
-
-      - name: Detectar ZIP automáticamente
+      - name: Detectar ZIP M327 PLUS
         id: select
         shell: bash
         env:
@@ -57,14 +51,10 @@ jobs:
 
           ZIP=""
 
-          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && \
+             [ -n "$INPUT_ZIP" ]; then
 
-            if [ -n "$INPUT_ZIP" ]; then
-              ZIP="$INPUT_ZIP"
-            else
-              echo "::error::Indica el nombre del ZIP al ejecutar manualmente."
-              exit 1
-            fi
+            ZIP="$INPUT_ZIP"
 
           else
 
@@ -73,24 +63,45 @@ jobs:
                 --no-commit-id \
                 --name-only \
                 -r "$COMMIT_SHA" \
-                | grep -Ei '^M327-PLUS.*\.zip$' \
-                || true
+                --diff-filter=AM \
+                | grep -Ei '^M327-PLUS.*\.zip$' || true
             )
 
-            if [ "${#CHANGED[@]}" -ne 1 ]; then
-              echo "::error::Debe existir exactamente un ZIP M327 PLUS nuevo o modificado."
+            if [ "${#CHANGED[@]}" -eq 1 ]; then
+              ZIP="${CHANGED[0]}"
+
+            elif [ "${#CHANGED[@]}" -gt 1 ]; then
+              echo "::error::Hay varios ZIP nuevos o modificados en este commit."
               printf '%s\n' "${CHANGED[@]}"
               exit 1
+
+            else
+              echo "No se modificó ningún ZIP en este commit."
+              echo "Buscando el último ZIP M327 PLUS del historial."
+
+              mapfile -t LAST_ZIP < <(
+                git log -1 \
+                  --diff-filter=AM \
+                  --format= \
+                  --name-only \
+                  -- 'M327-PLUS*.zip' \
+                  | grep -Ei '^M327-PLUS.*\.zip$' || true
+              )
+
+              if [ "${#LAST_ZIP[@]}" -ne 1 ]; then
+                echo "::error::No se pudo identificar un único ZIP reciente."
+                printf '%s\n' "${LAST_ZIP[@]}"
+                exit 1
+              fi
+
+              ZIP="${LAST_ZIP[0]}"
             fi
-
-            ZIP="${CHANGED[0]}"
-
           fi
 
           ZIP="$(basename "$ZIP")"
 
           if [[ ! "$ZIP" =~ ^M327-PLUS.*\.zip$ ]]; then
-            echo "::error::Nombre de ZIP no válido."
+            echo "::error::El nombre del ZIP no es válido."
             exit 1
           fi
 
@@ -104,14 +115,12 @@ jobs:
             exit 1
           fi
 
-          echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
-
           echo "ZIP seleccionado: $ZIP"
           sha256sum "$ZIP"
 
-      # 4. Extraer ZIP
+          echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
 
-      - name: Extraer proyecto
+      - name: Extraer y localizar proyecto Android
         id: project
         shell: bash
         run: |
@@ -131,15 +140,14 @@ jobs:
 
             if { [ -f "$DIR/app/build.gradle" ] || \
                  [ -f "$DIR/app/build.gradle.kts" ]; } && \
-                 [ -f "$DIR/app/src/main/AndroidManifest.xml" ]; then
+               [ -f "$DIR/app/src/main/AndroidManifest.xml" ]; then
 
               if [ -n "$PROJECT" ]; then
-                echo "::error::El ZIP contiene varios proyectos Android."
+                echo "::error::Se encontraron varios proyectos Android."
                 exit 1
               fi
 
               PROJECT="$DIR"
-
             fi
 
           done < <(
@@ -150,15 +158,12 @@ jobs:
 
           if [ -z "$PROJECT" ]; then
             echo "::error::No se encontró un proyecto Android completo."
+            find "$RUNNER_TEMP/m327-source" -maxdepth 5 -type f | head -100
             exit 1
           fi
 
+          echo "Proyecto localizado: $PROJECT"
           echo "dir=$PROJECT" >> "$GITHUB_OUTPUT"
-
-          echo "Proyecto localizado:"
-          echo "$PROJECT"
-
-      # 5. Comprobar identidad
 
       - name: Validar identidad M327 PLUS
         working-directory: ${{ steps.project.outputs.dir }}
@@ -172,21 +177,17 @@ jobs:
             GRADLE_FILE="app/build.gradle.kts"
           elif [ -f app/build.gradle ]; then
             GRADLE_FILE="app/build.gradle"
-          fi
-
-          if [ -z "$GRADLE_FILE" ]; then
-            echo "::error::Falta configuración Gradle."
+          else
+            echo "::error::No existe configuración Gradle de la aplicación."
             exit 1
           fi
 
           if ! grep -q 'com.m327.plus' "$GRADLE_FILE"; then
-            echo "::error::El proyecto no declara com.m327.plus."
+            echo "::error::No se encontró com.m327.plus."
             exit 1
           fi
 
           echo "Identidad M327 PLUS validada."
-
-      # 6. Preparar Gradle
 
       - name: Preparar Gradle
         id: gradle
@@ -200,39 +201,26 @@ jobs:
 
             chmod +x gradlew
 
-            VERSION="$(grep -oE \
-              'gradle-[0-9]+\.[0-9]+(\.[0-9]+)?' \
-              gradle/wrapper/gradle-wrapper.properties \
-              | head -1 | sed 's/gradle-//')"
-
-            if [ -z "$VERSION" ]; then
-              echo "::error::No se pudo detectar la versión Gradle."
-              exit 1
-            fi
-
             echo "mode=wrapper" >> "$GITHUB_OUTPUT"
-            echo "Gradle Wrapper: $VERSION"
+            echo "Se utilizará Gradle Wrapper."
 
           else
 
-            echo "No hay Wrapper. Instalando Gradle 8.13."
+            echo "No existe Wrapper. Instalando Gradle 8.13."
 
             cd "$RUNNER_TEMP"
 
             curl -fL \
               https://services.gradle.org/distributions/gradle-8.13-bin.zip \
-              -o gradle.zip
+              -o gradle-8.13.zip
 
-            unzip -q gradle.zip
+            unzip -q gradle-8.13.zip
 
-            echo "$RUNNER_TEMP/gradle-8.13/bin" \
-              >> "$GITHUB_PATH"
+            echo "$RUNNER_TEMP/gradle-8.13/bin" >> "$GITHUB_PATH"
 
             echo "mode=system" >> "$GITHUB_OUTPUT"
 
           fi
-
-      # 7. Android SDK
 
       - name: Configurar Android SDK
         shell: bash
@@ -261,11 +249,22 @@ jobs:
             --install \
             "platform-tools" \
             "platforms;android-35" \
-            "build-tools;35.0.0"
+            "platforms;android-36" \
+            "build-tools;35.0.0" \
+            "build-tools;36.0.0"
 
-      # 8. Compilar
+      - name: Validar estructura Android
+        working-directory: ${{ steps.project.outputs.dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
 
-      - name: Compilar proyecto seleccionado
+          test -d app/src
+          test -f app/src/main/AndroidManifest.xml
+
+          echo "Estructura Android validada."
+
+      - name: Compilar M327 PLUS
         working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
         env:
@@ -274,23 +273,24 @@ jobs:
           set -euo pipefail
 
           if [ "$GRADLE_MODE" = "wrapper" ]; then
+
             ./gradlew \
               --no-daemon \
               --stacktrace \
               clean \
               :app:assembleDebug
+
           else
+
             gradle \
               --no-daemon \
               --stacktrace \
               clean \
               :app:assembleDebug
+
           fi
 
-      # 9. Verificar APK
-
       - name: Verificar APK
-        id: verify
         working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
         run: |
@@ -300,14 +300,17 @@ jobs:
             -type f -name '*.apk' | head -1)"
 
           if [ -z "$APK" ]; then
-            echo "::error::No se generó APK."
+            echo "::error::No se generó el APK."
             exit 1
           fi
 
           AAPT="$(find "$ANDROID_HOME/build-tools" \
             -type f -name aapt | sort -V | tail -1)"
 
-          test -n "$AAPT"
+          if [ -z "$AAPT" ]; then
+            echo "::error::No se encontró aapt."
+            exit 1
+          fi
 
           "$AAPT" dump badging "$APK" \
             | tee "$RUNNER_TEMP/apk-info.txt"
@@ -324,24 +327,20 @@ jobs:
             "$GITHUB_WORKSPACE/output/M327-PLUS-debug.apk" \
             > "$GITHUB_WORKSPACE/output/SHA256.txt"
 
-          echo "apk=verified" >> "$GITHUB_OUTPUT"
+          echo "APK verificado."
 
-      # 10. Informe
-
-      - name: Crear informe
+      - name: Crear informe de compilación
         shell: bash
         run: |
           {
-            echo "M327 PLUS"
+            echo "Proyecto: M327 PLUS"
             echo "ZIP: ${{ steps.select.outputs.zip }}"
             echo "Commit: $GITHUB_SHA"
-            echo "Identidad: com.m327.plus"
-            echo "APK: verificado"
+            echo "Package: com.m327.plus"
+            echo "Resultado: APK generado y verificado"
           } > output/BUILD-INFO.txt
 
-      # 11. Publicar
-
-      - name: Publicar resultados
+      - name: Publicar APK e informes
         uses: actions/upload-artifact@v4
         with:
           name: M327-PLUS-BUILD-VERIFICADO

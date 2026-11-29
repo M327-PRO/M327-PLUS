@@ -1,4 +1,4 @@
-name: M327 PLUS - Build universal desde ZIP
+name: M327 PLUS - Build desde ZIP verificado
 
 on:
   push:
@@ -12,136 +12,89 @@ permissions:
   contents: read
 
 concurrency:
-  group: m327-plus-build-${{ github.ref }}
+  group: m327-plus-verified-build-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 60
-
     steps:
       - name: Obtener repositorio
         uses: actions/checkout@v4
         with:
           fetch-depth: 2
 
-      - name: Configurar Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Detectar y extraer proyecto Android
+      - name: Elegir ZIP de M327 PLUS (excluir M327 PRO)
         id: project
+        shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
-          ADDED_FILES: ${{ toJSON(github.event.head_commit.added) }}
-          MODIFIED_FILES: ${{ toJSON(github.event.head_commit.modified) }}
-        shell: bash
+          ADDED: ${{ toJSON(github.event.head_commit.added) }}
+          MODIFIED: ${{ toJSON(github.event.head_commit.modified) }}
         run: |
-          python <<'PY'
-          import json, os, pathlib, tempfile, zipfile, sys
-
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, pathlib, zipfile, tempfile, sys
           repo = pathlib.Path.cwd()
-          candidates = []
-
+          names = []
           if os.environ.get("EVENT_NAME") == "push":
-              for key in ("ADDED_FILES", "MODIFIED_FILES"):
-                  try:
-                      changed = json.loads(os.environ.get(key, "[]") or "[]") or []
-                  except (json.JSONDecodeError, TypeError):
-                      changed = []
-                  if not isinstance(changed, list):
-                      changed = []
-                  for name in changed:
-                      if isinstance(name, str) and name.lower().endswith(".zip"):
-                          p = repo / name
-                          if p.is_file():
-                              candidates.append(p)
-
-          if not candidates:
-              candidates = [
-                  p for p in repo.rglob("*")
-                  if p.is_file() and p.suffix.lower() == ".zip"
-                  and ".git" not in p.parts and "build" not in p.parts
-              ]
-
-          candidates = list(dict.fromkeys(candidates))
-          if not candidates:
-              sys.exit("ERROR: No se encontró ningún ZIP.")
-
-          def inspect(path):
-              try:
-                  with zipfile.ZipFile(path) as z:
-                      files = {
-                          n.replace("\\", "/").lstrip("./")
-                          for n in z.namelist()
-                          if n and not n.endswith("/")
-                      }
-                      roots = set()
-                      for name in files:
-                          parts = pathlib.PurePosixPath(name).parts
-                          for i, part in enumerate(parts):
-                              if part in ("settings.gradle", "settings.gradle.kts"):
-                                  roots.add("/".join(parts[:i]))
-                      matches = []
-                      for root in roots:
-                          prefix = root + "/" if root else ""
-                          has_app_gradle = (
-                              prefix + "app/build.gradle" in files or
-                              prefix + "app/build.gradle.kts" in files
-                          )
-                          has_manifest = any(
-                              n.startswith(prefix + "app/src/") and
-                              n.endswith("AndroidManifest.xml")
-                              for n in files
-                          )
-                          if has_app_gradle and has_manifest:
-                              score = 10
-                              if prefix + "gradlew" in files:
-                                  score += 5
-                              if prefix + "gradle/wrapper/gradle-wrapper.properties" in files:
-                                  score += 3
-                              matches.append((score, root))
-                      return max(matches) if matches else None
-              except (zipfile.BadZipFile, OSError):
-                  return None
-
-          valid = []
-          for candidate in candidates:
-              result = inspect(candidate)
-              if result:
-                  score, root = result
-                  valid.append((score, candidate, root))
-                  print(f"ZIP válido: {candidate.relative_to(repo)} (raíz: {root or '.'})")
-              else:
-                  print(f"ZIP ignorado: {candidate.relative_to(repo)}")
-
-          if not valid:
-              sys.exit("ERROR: Ningún ZIP contiene settings.gradle(.kts), app/build.gradle(.kts) y AndroidManifest.xml.")
-
-          valid.sort(key=lambda x: (x[0], str(x[1])), reverse=True)
-          _, selected, root = valid[0]
-          print(f"ZIP seleccionado: {selected.relative_to(repo)}")
-
-          destination = pathlib.Path(tempfile.mkdtemp(prefix="m327-android-"))
+              for key in ("ADDED", "MODIFIED"):
+                  try: items = json.loads(os.environ.get(key, "[]") or "[]") or []
+                  except Exception: items = []
+                  if isinstance(items, list):
+                      names.extend(x for x in items if isinstance(x, str) and x.lower().endswith(".zip"))
+          if not names:
+              names = [str(p.relative_to(repo)) for p in repo.rglob("*.zip") if ".git" not in p.parts]
+          # Never choose an archive clearly belonging to PRO.
+          names = [n for n in dict.fromkeys(names)
+                   if "M327-PLUS" in pathlib.Path(n).name.upper()
+                   and "M327-PRO" not in pathlib.Path(n).name.upper()]
+          if not names:
+              sys.exit("ERROR: No se encontró ZIP cuyo nombre contenga M327-PLUS. No se seleccionará un ZIP M327 PRO.")
+          # Prefer the newest explicitly versioned PLUS ZIP; deterministic tie-break.
+          names.sort(key=lambda n: (pathlib.Path(n).stat().st_mtime if (repo/n).exists() else 0, n), reverse=True)
+          selected = repo / names[0]
+          print("ZIP seleccionado:", selected.relative_to(repo))
           with zipfile.ZipFile(selected) as z:
-              base = destination.resolve()
+              files = [n.replace("\\", "/").lstrip("./") for n in z.namelist() if not n.endswith("/")]
+              roots = set()
+              for n in files:
+                  parts = pathlib.PurePosixPath(n).parts
+                  for i, part in enumerate(parts):
+                      if part in ("settings.gradle", "settings.gradle.kts"):
+                          roots.add("/".join(parts[:i]))
+              valid = []
+              for root in roots:
+                  prefix = root + "/" if root else ""
+                  has_gradle = (prefix+"app/build.gradle.kts" in files or prefix+"app/build.gradle" in files)
+                  has_manifest = prefix+"app/src/main/AndroidManifest.xml" in files
+                  if has_gradle and has_manifest: valid.append(root)
+              if not valid:
+                  sys.exit("ERROR: El ZIP elegido no contiene un proyecto Android válido.")
+              root = valid[0]
+              dest = pathlib.Path(tempfile.mkdtemp(prefix="m327-plus-source-"))
+              resolved = dest.resolve()
               for info in z.infolist():
-                  target = (destination / info.filename).resolve()
-                  if target != base and base not in target.parents:
-                      sys.exit("ERROR: El ZIP contiene una ruta de extracción insegura.")
-              z.extractall(destination)
-
-          project = destination / root if root else destination
-          if not ((project / "settings.gradle").exists() or (project / "settings.gradle.kts").exists()):
-              sys.exit("ERROR: No se encontró la raíz Gradle después de extraer.")
-
-          has_wrapper = (project / "gradlew").exists()
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
-              out.write(f"project_dir={project}\n")
-              out.write(f"has_wrapper={'true' if has_wrapper else 'false'}\n")
-          print(f"Proyecto listo: {project}")
+                  target = (dest / info.filename).resolve()
+                  if target != resolved and resolved not in target.parents:
+                      sys.exit("ERROR: Ruta insegura dentro del ZIP.")
+              z.extractall(dest)
+          project = dest / root if root else dest
+          gradle_file = project / "app/build.gradle.kts"
+          source = gradle_file.read_text(encoding="utf-8")
+          manifest = (project / "app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+          if 'applicationId = "com.m327.plus"' not in source:
+              sys.exit('ERROR DE IDENTIDAD: applicationId no es com.m327.plus. APK bloqueada para evitar instalar M327 PRO.')
+          if 'namespace = "com.m327.plus"' not in source:
+              sys.exit('ERROR DE IDENTIDAD: namespace no es com.m327.plus.')
+          if 'android:label="M327 PLUS"' not in manifest:
+              sys.exit('ERROR DE IDENTIDAD: etiqueta visible no es M327 PLUS.')
+          if not (project / "gradle/wrapper/gradle-wrapper.properties").exists():
+              sys.exit("ERROR: falta Gradle Wrapper.")
+          out = os.environ["GITHUB_OUTPUT"]
+          with open(out, "a") as f: f.write(f"project_dir={project}\n")
+          print("Identidad validada: M327 PLUS / com.m327.plus")
           PY
 
       - name: Configurar Java 17
@@ -150,98 +103,52 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Preparar Android SDK
+      - name: Configurar Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Instalar componentes SDK
         shell: bash
         run: |
-          set -euo pipefail
-          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/android-sdk}}"
-          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
-          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
-          if [ -x "$SDK/cmdline-tools/latest/bin/sdkmanager" ]; then
-            SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
-          else
-            SDKMANAGER="$(find "$SDK/cmdline-tools" -type f -name sdkmanager 2>/dev/null | head -n 1 || true)"
-          fi
-          if [ -z "$SDKMANAGER" ]; then
-            echo "ERROR: No se encontró sdkmanager."
-            exit 1
-          fi
-          yes | "$SDKMANAGER" --licenses >/dev/null || true
-          "$SDKMANAGER" --install \
-            "platform-tools" \
-            "platforms;android-35" \
-            "platforms;android-36" \
-            "build-tools;35.0.0" \
-            "build-tools;36.0.0"
-          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
-          echo "$SDK/build-tools/36.0.0" >> "$GITHUB_PATH"
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
-      # El log del proyecto indicó que Android Gradle Plugin requiere como mínimo
-      # Gradle 8.13. Si el wrapper del ZIP es anterior, se eleva a 8.13.
-      # Si es 8.13 o superior, se conserva la versión del proyecto.
-      - name: Ajustar Gradle Wrapper a la versión mínima compatible
-        if: steps.project.outputs.has_wrapper == 'true'
+      - name: Ajustar Gradle mínimo 8.13
         working-directory: ${{ steps.project.outputs.project_dir }}
         shell: bash
         run: |
           set -euo pipefail
-          PROPS="gradle/wrapper/gradle-wrapper.properties"
-          if [ ! -f "$PROPS" ]; then
-            echo "ERROR: Existe gradlew pero falta $PROPS."
-            exit 1
+          P="gradle/wrapper/gradle-wrapper.properties"
+          V="$(grep -Eo 'gradle-[0-9]+(\.[0-9]+)*-(bin|all)\.zip' "$P" | head -1 | sed -E 's/gradle-//;s/-(bin|all)\.zip//')"
+          if [ -z "$V" ]; then echo "No se pudo detectar Gradle Wrapper"; exit 1; fi
+          if [ "$(printf '%s\n%s\n' "$V" 8.13 | sort -V | head -1)" != "8.13" ]; then
+            sed -i -E 's#gradle-[0-9]+(\.[0-9]+)*-(bin|all)\.zip#gradle-8.13-bin.zip#' "$P"
           fi
-          CURRENT="$(grep -Eo 'gradle-[0-9]+(\.[0-9]+)*(-[a-zA-Z0-9]+)?-(bin|all)\.zip' "$PROPS" | head -n 1 | sed -E 's/^gradle-//; s/-(bin|all)\.zip$//')"
-          if [ -z "$CURRENT" ]; then
-            echo "ERROR: No se pudo leer la versión Gradle del wrapper."
-            cat "$PROPS"
-            exit 1
-          fi
-          echo "Gradle Wrapper detectado: $CURRENT"
-          LOW="$(printf '%s\n%s\n' "$CURRENT" "8.13" | sort -V | head -n 1)"
-          if [ "$LOW" != "8.13" ]; then
-            echo "Actualizando wrapper de $CURRENT a 8.13 por requisito del Android Gradle Plugin."
-            sed -i -E 's#gradle-[0-9]+(\.[0-9]+)*(-[a-zA-Z0-9]+)?-(bin|all)\.zip#gradle-8.13-bin.zip#' "$PROPS"
-          else
-            echo "El wrapper ya cumple el mínimo 8.13; se conserva."
-          fi
-          cat "$PROPS"
+          chmod +x ./gradlew
 
-      - name: Instalar Gradle 8.13 si el ZIP no trae wrapper
-        if: steps.project.outputs.has_wrapper != 'true'
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.13'
+      - name: Compilar M327 PLUS
+        working-directory: ${{ steps.project.outputs.project_dir }}
+        run: ./gradlew --no-daemon --stacktrace assembleDebug
 
-      - name: Compilar APK Debug
+      - name: Verificar paquete final
         working-directory: ${{ steps.project.outputs.project_dir }}
         shell: bash
         run: |
           set -euo pipefail
-          if [ -f ./gradlew ]; then
-            chmod +x ./gradlew
-            ./gradlew --no-daemon --stacktrace assembleDebug
-          else
-            gradle --no-daemon --stacktrace assembleDebug
-          fi
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK")"
+          echo "$BADGING"
+          echo "$BADGING" | grep -q "package: name='com.m327.plus'"
+          echo "$BADGING" | grep -q "application-label:'M327 PLUS'"
+          mkdir -p output
+          cp "$APK" output/M327-PLUS-1.7.2-debug.apk
+          sha256sum output/M327-PLUS-1.7.2-debug.apk > output/SHA256.txt
+          echo "APK verificada: com.m327.plus / M327 PLUS"
 
-      - name: Encontrar APK
-        id: apk
-        working-directory: ${{ steps.project.outputs.project_dir }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          APK="$(find . -type f -path '*/build/outputs/apk/*/*.apk' | head -n 1)"
-          if [ -z "$APK" ]; then
-            echo "ERROR: Gradle terminó, pero no se encontró APK."
-            exit 1
-          fi
-          echo "apk_path=$PWD/${APK#./}" >> "$GITHUB_OUTPUT"
-          echo "APK encontrada: $APK"
-
-      - name: Publicar APK
+      - name: Publicar APK como artefacto
         uses: actions/upload-artifact@v4
         with:
-          name: M327-PLUS-APK-debug
-          path: ${{ steps.apk.outputs.apk_path }}
+          name: M327-PLUS-1.7.2-INSTALACION-INDEPENDIENTE
+          path: ${{ steps.project.outputs.project_dir }}/output/*
           if-no-files-found: error
           retention-days: 14

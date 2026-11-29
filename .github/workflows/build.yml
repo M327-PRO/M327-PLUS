@@ -1,4 +1,4 @@
-name: M327 PLUS - Build desde ZIP verificado
+name: M327 PLUS - Build FIX5
 
 on:
   workflow_dispatch:
@@ -25,7 +25,7 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Seleccionar ZIP M327 PLUS 1.7.2
+      - name: Seleccionar ZIP M327 PLUS
         id: select
         shell: bash
         run: |
@@ -34,21 +34,20 @@ jobs:
           ZIP="./M327-PLUS-1.7.2-XTREAM-SYNC-MEJORADO.zip"
 
           if [ ! -f "$ZIP" ]; then
-            echo "::error::No existe el ZIP requerido: $ZIP"
+            echo "::error::No se encontró el ZIP: $ZIP"
             exit 1
           fi
 
-          echo "Archivo seleccionado: $ZIP"
           echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
+          echo "ZIP seleccionado: $ZIP"
 
-      - name: Extraer y localizar proyecto Android
+      - name: Extraer proyecto Android
         id: project
         shell: bash
         run: |
           set -euo pipefail
 
           mkdir -p source
-
           unzip -q "${{ steps.select.outputs.zip }}" -d source
 
           PROJECT=""
@@ -72,8 +71,8 @@ jobs:
             exit 1
           fi
 
-          echo "Proyecto encontrado: $PROJECT"
           echo "dir=$PROJECT" >> "$GITHUB_OUTPUT"
+          echo "Proyecto encontrado: $PROJECT"
 
       - name: Instalar Gradle 8.13
         shell: bash
@@ -90,51 +89,53 @@ jobs:
 
           echo "$RUNNER_TEMP/gradle-8.13/bin" >> "$GITHUB_PATH"
 
-          gradle --version
-
-      - name: Configurar Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Instalar componentes Android
+      - name: Configurar Android SDK manualmente
         shell: bash
         run: |
           set -euo pipefail
 
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" \
-            -name sdkmanager -type f | head -1)"
+            -type f -name sdkmanager | head -1)"
 
           if [ -z "$SDKMANAGER" ]; then
             echo "::error::No se encontró sdkmanager."
             exit 1
           fi
 
-          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          echo "SDK Manager: $SDKMANAGER"
+
+          yes | "$SDKMANAGER" \
+            --sdk_root="$ANDROID_HOME" \
+            --licenses >/dev/null || true
 
           "$SDKMANAGER" \
+            --sdk_root="$ANDROID_HOME" \
+            --install \
             "platform-tools" \
             "platforms;android-35" \
-            "platforms;android-36" \
-            "build-tools;35.0.0" \
-            "build-tools;36.0.0"
+            "build-tools;35.0.0"
 
-      - name: Validar estructura del proyecto
+      - name: Validar proyecto
         working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
         run: |
           set -euo pipefail
 
-          if [ ! -d app/src ]; then
-            echo "::error::No existe app/src."
-            exit 1
-          fi
+          test -d app/src
 
           if [ ! -f app/build.gradle ] && \
              [ ! -f app/build.gradle.kts ]; then
-            echo "::error::Falta la configuración Gradle de app."
+            echo "::error::Falta app/build.gradle."
             exit 1
           fi
 
-          echo "Estructura Android validada."
+          echo "Proyecto validado."
 
       - name: Compilar M327 PLUS
         working-directory: ${{ steps.project.outputs.dir }}
@@ -144,7 +145,7 @@ jobs:
 
           gradle --no-daemon --stacktrace assembleDebug
 
-      - name: Localizar y verificar APK
+      - name: Verificar APK
         working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
         run: |
@@ -154,12 +155,12 @@ jobs:
             -type f -name '*.apk' | head -1)"
 
           if [ -z "$APK" ]; then
-            echo "::error::No se generó ningún APK."
+            echo "::error::No se generó el APK."
             exit 1
           fi
 
           AAPT="$(find "$ANDROID_HOME/build-tools" \
-            -name aapt -type f | sort -V | tail -1)"
+            -type f -name aapt | sort -V | tail -1)"
 
           if [ -z "$AAPT" ]; then
             echo "::error::No se encontró aapt."
@@ -170,17 +171,18 @@ jobs:
 
           echo "$BADGING"
 
-          echo "$BADGING" | grep -q "package: name='com.m327.plus'" || {
+          if ! echo "$BADGING" | grep -q \
+            "package: name='com.m327.plus'"; then
             echo "::error::El APK no tiene el identificador com.m327.plus."
             exit 1
-          }
+          fi
 
           mkdir -p "$GITHUB_WORKSPACE/result"
 
           cp "$APK" \
             "$GITHUB_WORKSPACE/result/M327-PLUS-debug.apk"
 
-          echo "APK verificado correctamente."
+          echo "APK verificado."
 
       - name: Publicar APK
         uses: actions/upload-artifact@v4

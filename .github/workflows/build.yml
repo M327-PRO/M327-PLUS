@@ -1,4 +1,4 @@
-name: M327 PLUS - Compilador Inteligente
+name: M327 PLUS - Compilador Inteligente 327
 
 on:
   workflow_dispatch:

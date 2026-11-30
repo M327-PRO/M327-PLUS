@@ -57,6 +57,23 @@ jobs:
           echo "dir=$PROJECT" >> "$GITHUB_OUTPUT"
           echo "Proyecto localizado: $PROJECT"
 
+      - name: Ajustar compileSdk requerido por Media3 1.11.1
+        working-directory: ${{ steps.project.outputs.dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          p = Path('app/build.gradle.kts')
+          s = p.read_text()
+          if 'compileSdk = 35' in s:
+              s = s.replace('compileSdk = 35', 'compileSdk = 36', 1)
+          if 'compileSdk = 36' not in s:
+              raise SystemExit('No se pudo establecer compileSdk = 36')
+          p.write_text(s)
+          print('compileSdk actualizado a 36; targetSdk y minSdk se conservan.')
+          PYCODE
+
       - name: Validar identidad, cambios y criterios de Iteración 28
         working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
@@ -120,7 +137,7 @@ jobs:
       - name: Preparar Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Instalar Android SDK 35
+      - name: Instalar Android SDK 36
         shell: bash
         run: |
           set -euo pipefail
@@ -129,8 +146,8 @@ jobs:
           test -n "$SDKMANAGER" || { echo '::error::No se encontró sdkmanager'; exit 1; }
           yes | "$SDKMANAGER" --sdk_root="$SDK" --licenses >/dev/null || true
           for attempt in 1 2 3; do
-            if "$SDKMANAGER" --sdk_root="$SDK" --install 'platform-tools' 'platforms;android-35' 'build-tools;35.0.0'; then break; fi
-            if [[ "$attempt" -eq 3 ]]; then echo '::error::No se pudo instalar Android SDK 35'; exit 1; fi
+            if "$SDKMANAGER" --sdk_root="$SDK" --install 'platform-tools' 'platforms;android-36' 'build-tools;36.0.0'; then break; fi
+            if [[ "$attempt" -eq 3 ]]; then echo '::error::No se pudo instalar Android SDK 36'; exit 1; fi
             sleep $((attempt * 20))
           done
           echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"

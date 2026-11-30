@@ -119,9 +119,17 @@ jobs:
           set -euo pipefail
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
-          unzip -p "$APK" classes.dex > /tmp/classes.dex
-          strings /tmp/classes.dex > /tmp/dex-strings.txt
-          grep -q 'M327PLUS_ITER16_LIVE_DIRECT_PLAY_20261129' /tmp/dex-strings.txt
+          # Verificación estructural: no exigir una cadena Kotlin const en DEX,
+          # porque R8/D8 puede omitir constantes que no se usan en tiempo de ejecución.
+          unzip -t "$APK"
+          unzip -l "$APK" | grep -q 'classes.dex'
+          test "$(stat -c%s "$APK")" -gt 100000
+          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          test -x "$AAPT"
+          "$AAPT" dump badging "$APK" | tee /tmp/m327-badging.txt
+          grep -q "package: name='com.m327.plus'" /tmp/m327-badging.txt
+          grep -q "versionCode='11'" /tmp/m327-badging.txt
+          grep -q "versionName='0.5.7'" /tmp/m327-badging.txt
           mkdir -p output
           cp "$APK" output/M327-PLUS-0.5.7-ITERACION-16-debug.apk
           sha256sum output/M327-PLUS-0.5.7-ITERACION-16-debug.apk > output/SHA256.txt

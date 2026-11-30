@@ -1,22 +1,22 @@
-name: M327 PLUS - Iteración 46 Cabecera de secciones
+name: M327 PLUS - Iteración 47 Inicio cinematográfico fijo
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - 'M327-PLUS-0.8.8-ITERACION-46-CABECERA-SECCIONES.zip'
+      - 'M327-PLUS-0.8.9-ITERACION-47-INICIO-CINEMATOGRAFICO.zip'
       - '.github/workflows/build.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: m327-plus-iter46-${{ github.ref }}
+  group: m327-plus-iter47-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   build:
-    name: Validar cabecera y compilar 0.8.8
+    name: Validar inicio fijo y compilar 0.8.9
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -29,7 +29,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="$GITHUB_WORKSPACE/M327-PLUS-0.8.8-ITERACION-46-CABECERA-SECCIONES.zip"
+          ZIP="$GITHUB_WORKSPACE/M327-PLUS-0.8.9-ITERACION-47-INICIO-CINEMATOGRAFICO.zip"
           test -s "$ZIP"
           unzip -t "$ZIP"
           sha256sum "$ZIP"
@@ -39,7 +39,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          DEST="$RUNNER_TEMP/m327-iter46-source"
+          DEST="$RUNNER_TEMP/m327-iter47-source"
           mkdir -p "$DEST"
           unzip -q "${{ steps.source.outputs.zip }}" -d "$DEST"
           PROJECT=''
@@ -49,24 +49,21 @@ jobs:
           done < <(find "$DEST" -type f -name settings.gradle.kts | sort)
           test -n "$PROJECT"
           echo "dir=$PROJECT" >> "$GITHUB_OUTPUT"
-      - name: Validar cabecera única y recursos
+      - name: Validar versión, cabecera fija y recursos
         working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
         run: |
           set -euo pipefail
           MAIN='app/src/main/java/com/m327/plus/MainActivity.kt'
-          grep -q 'versionCode = 42' app/build.gradle.kts
-          grep -q 'versionName = "0.8.8"' app/build.gradle.kts
-          grep -q 'M327PLUS_ITERATION46_SECTION_HEADER_BACK_AND_TITLE_SINGLE_ROW_20261130' "$MAIN"
-          grep -q 'Tab.MOVIES -> "PELÍCULAS"' "$MAIN"
-          grep -q 'Tab.SERIES -> "SERIES"' "$MAIN"
-          grep -q 'Tab.SPORTS -> "M327 SPORTS"' "$MAIN"
-          grep -q 'Tab.LIST -> "MI LISTA"' "$MAIN"
-          grep -q 'Tab.DOWNLOADS -> "DESCARGAS"' "$MAIN"
-          grep -q 'Tab.KIDS -> "KIDS"' "$MAIN"
-          grep -q 'Tab.AI -> "M327 AI"' "$MAIN"
+          grep -q 'versionCode = 43' app/build.gradle.kts
+          grep -q 'versionName = "0.8.9"' app/build.gradle.kts
+          grep -q 'M327PLUS_ITERATION47_FIXED_HEADER_NEON_HOME_HERO_POSTER_STACK_20261130' "$MAIN"
+          grep -q 'sideItems = if (featuredCandidates.size > 1)' "$MAIN"
+          grep -q 'Modifier.fillMaxWidth().weight(1f)' "$MAIN"
+          grep -q 'Icons.Filled.LiveTv' "$MAIN"
+          grep -q 'Icons.Filled.SportsSoccer' "$MAIN"
           test -s app/src/main/res/drawable-nodpi/m327_logo.png
-          echo 'Validación estática de la cabecera completada.'
+          echo 'Validación estática de Inicio completada.'
       - name: Configurar Java 17
         uses: actions/setup-java@v4
         with:
@@ -103,15 +100,15 @@ jobs:
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)"
           "$AAPT" dump badging "$APK" | tee "$RUNNER_TEMP/badging.txt"
           grep -q "package: name='com.m327.plus'" "$RUNNER_TEMP/badging.txt"
-          grep -q "versionCode='42'" "$RUNNER_TEMP/badging.txt"
-          grep -q "versionName='0.8.8'" "$RUNNER_TEMP/badging.txt"
+          grep -q "versionCode='43'" "$RUNNER_TEMP/badging.txt"
+          grep -q "versionName='0.8.9'" "$RUNNER_TEMP/badging.txt"
           mkdir -p "$GITHUB_WORKSPACE/output"
-          cp "$APK" "$GITHUB_WORKSPACE/output/M327-PLUS-0.8.8-ITERACION-46-debug.apk"
-          sha256sum "$GITHUB_WORKSPACE/output/M327-PLUS-0.8.8-ITERACION-46-debug.apk" > "$GITHUB_WORKSPACE/output/SHA256.txt"
+          cp "$APK" "$GITHUB_WORKSPACE/output/M327-PLUS-0.8.9-ITERACION-47-debug.apk"
+          sha256sum "$GITHUB_WORKSPACE/output/M327-PLUS-0.8.9-ITERACION-47-debug.apk" > "$GITHUB_WORKSPACE/output/SHA256.txt"
       - name: Publicar APK
         uses: actions/upload-artifact@v4
         with:
-          name: M327-PLUS-0.8.8-ITERACION-46
+          name: M327-PLUS-0.8.9-ITERACION-47
           path: output/*
           if-no-files-found: error
           retention-days: 14

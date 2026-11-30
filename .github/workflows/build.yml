@@ -1,22 +1,22 @@
-name: M327 PLUS - Compilar ZIP Iteración 26
+name: M327 PLUS - Compilar ZIP Iteración 28
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - 'M327-PLUS-0.6.8-ITERACION-26.zip'
+      - 'M327-PLUS-0.7.0-ITERACION-28.zip'
       - '.github/workflows/build.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: m327-plus-iter26-zip-${{ github.ref }}
+  group: m327-plus-iter28-zip-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   build:
-    name: Extraer, validar y compilar Iteración 26
+    name: Extraer, validar y compilar Iteración 28
     runs-on: ubuntu-latest
     timeout-minutes: 55
     steps:
@@ -31,7 +31,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="$GITHUB_WORKSPACE/M327-PLUS-0.6.8-ITERACION-26.zip"
+          ZIP="$GITHUB_WORKSPACE/M327-PLUS-0.7.0-ITERACION-28.zip"
           test -s "$ZIP" || { echo '::error::No se encontró el ZIP requerido en la raíz del repositorio.'; exit 1; }
           unzip -t "$ZIP"
           sha256sum "$ZIP"
@@ -42,7 +42,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          DEST="$RUNNER_TEMP/m327-iter26-source"
+          DEST="$RUNNER_TEMP/m327-iter28-source"
           mkdir -p "$DEST"
           unzip -q "${{ steps.source.outputs.zip }}" -d "$DEST"
           PROJECT=''
@@ -57,38 +57,58 @@ jobs:
           echo "dir=$PROJECT" >> "$GITHUB_OUTPUT"
           echo "Proyecto localizado: $PROJECT"
 
-      - name: Validar identidad y cambios de Iteración 26
+      - name: Validar identidad, cambios y criterios de Iteración 28
         working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
         run: |
           set -euo pipefail
           MAIN='app/src/main/java/com/m327/plus/MainActivity.kt'
           grep -q 'com.m327.plus' app/build.gradle.kts
-          grep -q 'versionCode = 22' app/build.gradle.kts
-          grep -q 'versionName = "0.6.8"' app/build.gradle.kts
-          grep -q 'M327PLUS_ITERATION26_MEDIA3_OFFLINE_RANKINGS_20261130' "$MAIN"
+          grep -q 'versionCode = 24' app/build.gradle.kts
+          grep -q 'versionName = "0.7.0"' app/build.gradle.kts
+          grep -q 'M327PLUS_ITERATION28_PROFILE_DESIGN_AND_CI_FIX_20261130' "$MAIN"
+          # Motor multimedia, reproducción offline y validación de payloads.
           grep -q 'onPlayDownloaded' "$MAIN"
           grep -q 'Reproducir sin conexión' "$MAIN"
           grep -q 'validateMediaPayload' app/src/main/java/com/m327/plus/data/DownloadRepository.kt
           grep -q 'setEnableDecoderFallback(true)' "$MAIN"
-          grep -q 'width(224.dp)' "$MAIN"
           grep -q 'media3-exoplayer:1.11.1' app/build.gradle.kts
-          grep -q 'mostViewedLive' "$MAIN"
-          grep -q 'premiereItems' "$MAIN"
+          # Búsqueda global y secciones del inicio.
           grep -q 'GlobalSearchOverlay' "$MAIN"
-          grep -q 'InlineLivePlayer' "$MAIN"
-          grep -q 'SettingsDashboardPage' "$MAIN"
-          grep -q 'Cambiar servidor' "$MAIN"
-          grep -q 'weight(if (kind == XtreamKind.LIVE) .69f else .75f)' "$MAIN"
-          grep -q 'weight(if (kind == XtreamKind.LIVE) .31f else .25f)' "$MAIN"
-          grep -q '¿QUÉ GUARDA CADA PERFIL?' "$MAIN"
-          grep -q 'onEdit = { selected -> profileToEdit = selected; page = "edit" }' "$MAIN"
-          grep -q 'sectionLabel = if (tab == Tab.LIVE) "TV EN VIVO" else null' "$MAIN"
-          grep -q 'updateProfile' app/src/main/java/com/m327/plus/data/ProfileStore.kt
+          grep -q 'CANALES' "$MAIN"
+          grep -q 'PELÍCULAS' "$MAIN"
+          grep -q 'SERIES' "$MAIN"
           grep -q 'expandedSearch' "$MAIN"
-          grep -q 'blurRadius = 22f' "$MAIN"
+          # TV en vivo, lista izquierda y reproductor amplio a la derecha.
+          grep -q 'InlineLivePlayer' "$MAIN"
+          grep -q 'weight(if (kind == XtreamKind.LIVE) .36f else .25f)' "$MAIN"
+          grep -q 'weight(if (kind == XtreamKind.LIVE) .64f else .75f)' "$MAIN"
+          # Categorías reales del servidor para canales más vistos y logos sin descripción.
+          grep -q 'mostViewedLive' "$MAIN"
+          grep -q 'mostViewedIds' "$MAIN"
+          # Rankings laterales con brillo violeta; evita el valor que causó el falso fallo anterior.
+          grep -q 'blurRadius = 25f' "$MAIN"
+          grep -q 'blurRadius = 10f' "$MAIN"
+          # Diseño y flujo de perfiles; los perfiles vacíos deben poder crear el primero.
+          grep -q '¿QUIÉN ESTÁ VIENDO?' "$MAIN"
+          grep -q 'Selecciona tu perfil para una experiencia personalizada' "$MAIN"
+          grep -q '¿QUÉ GUARDA CADA PERFIL?' "$MAIN"
+          grep -q 'BENEFICIOS DE USAR PERFILES' "$MAIN"
+          grep -q 'CREAR PRIMER PERFIL' "$MAIN"
+          grep -q 'profiles_corrupt_backup' app/src/main/java/com/m327/plus/data/ProfileStore.kt
+          grep -q 'updateProfile' app/src/main/java/com/m327/plus/data/ProfileStore.kt
+          # Logo PNG transparente y launcher.
           test -s app/src/main/res/drawable-nodpi/m327_logo.png
           test -s app/src/main/res/drawable-nodpi/m327_launcher_foreground.png
+          python3 - <<'PY'
+          import struct
+          for path in ('app/src/main/res/drawable-nodpi/m327_logo.png', 'app/src/main/res/drawable-nodpi/m327_launcher_foreground.png'):
+              with open(path, 'rb') as f:
+                  header = f.read(29)
+              if header[:8] != b'\x89PNG\r\n\x1a\n' or header[25] != 6:
+                  raise SystemExit(f'{path}: se esperaba PNG RGBA con canal alpha')
+          print('Canal alpha PNG verificado.')
+          PY
           echo 'Identidad, versión y cambios fuente verificados.'
 
       - name: Configurar Java 17
@@ -146,16 +166,16 @@ jobs:
           test -n "$AAPT"
           "$AAPT" dump badging "$APK" | tee "$RUNNER_TEMP/m327-badging.txt"
           grep -q "package: name='com.m327.plus'" "$RUNNER_TEMP/m327-badging.txt"
-          grep -q "versionCode='22'" "$RUNNER_TEMP/m327-badging.txt"
-          grep -q "versionName='0.6.8'" "$RUNNER_TEMP/m327-badging.txt"
+          grep -q "versionCode='24'" "$RUNNER_TEMP/m327-badging.txt"
+          grep -q "versionName='0.7.0'" "$RUNNER_TEMP/m327-badging.txt"
           mkdir -p "$GITHUB_WORKSPACE/output"
-          cp "$APK" "$GITHUB_WORKSPACE/output/M327-PLUS-0.6.8-ITERACION-26-debug.apk"
-          sha256sum "$GITHUB_WORKSPACE/output/M327-PLUS-0.6.8-ITERACION-26-debug.apk" > "$GITHUB_WORKSPACE/output/SHA256.txt"
+          cp "$APK" "$GITHUB_WORKSPACE/output/M327-PLUS-0.7.0-ITERACION-28-debug.apk"
+          sha256sum "$GITHUB_WORKSPACE/output/M327-PLUS-0.7.0-ITERACION-28-debug.apk" > "$GITHUB_WORKSPACE/output/SHA256.txt"
           {
             echo 'Proyecto: M327 PLUS'
-            echo 'Versión: 0.6.8'
-            echo 'VersionCode: 22'
-            echo 'Iteración: 26'
+            echo 'Versión: 0.7.0'
+            echo 'VersionCode: 24'
+            echo 'Iteración: 28'
             echo "Commit: $GITHUB_SHA"
             echo "Rama: $GITHUB_REF_NAME"
           } > "$GITHUB_WORKSPACE/output/BUILD-INFO.txt"
@@ -163,7 +183,7 @@ jobs:
       - name: Publicar APK y comprobantes
         uses: actions/upload-artifact@v4
         with:
-          name: M327-PLUS-ITER26-0.6.8-${{ github.run_number }}
+          name: M327-PLUS-ITER28-0.7.0-${{ github.run_number }}
           path: output/*
           if-no-files-found: error
           retention-days: 14

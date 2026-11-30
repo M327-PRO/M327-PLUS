@@ -1,22 +1,22 @@
-name: M327 PLUS - Iteración 45 Acceso MultiDNS visible
+name: M327 PLUS - Iteración 46 Cabecera de secciones
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - 'M327-PLUS-0.8.7-ITERACION-45-LOGIN-MULTIDNS.zip'
+      - 'M327-PLUS-0.8.8-ITERACION-46-CABECERA-SECCIONES.zip'
       - '.github/workflows/build.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: m327-plus-iter45-${{ github.ref }}
+  group: m327-plus-iter46-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   build:
-    name: Validar acceso y compilar 0.8.7
+    name: Validar cabecera y compilar 0.8.8
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -29,8 +29,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="$GITHUB_WORKSPACE/M327-PLUS-0.8.7-ITERACION-45-LOGIN-MULTIDNS.zip"
-          test -s "$ZIP" || { echo '::error::No se encontró el ZIP fuente de Iteración 45.'; exit 1; }
+          ZIP="$GITHUB_WORKSPACE/M327-PLUS-0.8.8-ITERACION-46-CABECERA-SECCIONES.zip"
+          test -s "$ZIP"
           unzip -t "$ZIP"
           sha256sum "$ZIP"
           echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
@@ -39,7 +39,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          DEST="$RUNNER_TEMP/m327-iter44-source"
+          DEST="$RUNNER_TEMP/m327-iter46-source"
           mkdir -p "$DEST"
           unzip -q "${{ steps.source.outputs.zip }}" -d "$DEST"
           PROJECT=''
@@ -47,25 +47,26 @@ jobs:
             DIR="$(dirname "$SETTINGS")"
             if [[ -f "$DIR/app/build.gradle.kts" && -s "$DIR/app/src/main/AndroidManifest.xml" && -s "$DIR/app/src/main/java/com/m327/plus/MainActivity.kt" ]]; then PROJECT="$DIR"; break; fi
           done < <(find "$DEST" -type f -name settings.gradle.kts | sort)
-          test -n "$PROJECT" || { echo '::error::El ZIP no contiene un proyecto Android completo.'; exit 1; }
+          test -n "$PROJECT"
           echo "dir=$PROJECT" >> "$GITHUB_OUTPUT"
-      - name: Validar acceso MultiDNS y recursos
+      - name: Validar cabecera única y recursos
         working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
         run: |
           set -euo pipefail
           MAIN='app/src/main/java/com/m327/plus/MainActivity.kt'
-          grep -q 'applicationId = "com.m327.plus"' app/build.gradle.kts
-          grep -q 'versionCode = 41' app/build.gradle.kts
-          grep -q 'versionName = "0.8.7"' app/build.gradle.kts
-          grep -q 'M327PLUS_ITERATION45_MULTIDNS_LOGIN_COMPACT_VISIBLE_ACTIONS_20261130' "$MAIN"
-          grep -q 'Acceso MultiDNS' "$MAIN"
-          grep -q 'Recordar mi sesión' "$MAIN"
-          grep -q 'INICIAR SESIÓN' "$MAIN"
-          grep -q 'verticalScroll(rememberScrollState())' "$MAIN"
+          grep -q 'versionCode = 42' app/build.gradle.kts
+          grep -q 'versionName = "0.8.8"' app/build.gradle.kts
+          grep -q 'M327PLUS_ITERATION46_SECTION_HEADER_BACK_AND_TITLE_SINGLE_ROW_20261130' "$MAIN"
+          grep -q 'Tab.MOVIES -> "PELÍCULAS"' "$MAIN"
+          grep -q 'Tab.SERIES -> "SERIES"' "$MAIN"
+          grep -q 'Tab.SPORTS -> "M327 SPORTS"' "$MAIN"
+          grep -q 'Tab.LIST -> "MI LISTA"' "$MAIN"
+          grep -q 'Tab.DOWNLOADS -> "DESCARGAS"' "$MAIN"
+          grep -q 'Tab.KIDS -> "KIDS"' "$MAIN"
+          grep -q 'Tab.AI -> "M327 AI"' "$MAIN"
           test -s app/src/main/res/drawable-nodpi/m327_logo.png
-          test -s app/src/main/res/drawable-nodpi/profile_cinema_bg.webp
-          echo 'Validación estática del acceso MultiDNS completada.'
+          echo 'Validación estática de la cabecera completada.'
       - name: Configurar Java 17
         uses: actions/setup-java@v4
         with:
@@ -102,15 +103,15 @@ jobs:
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)"
           "$AAPT" dump badging "$APK" | tee "$RUNNER_TEMP/badging.txt"
           grep -q "package: name='com.m327.plus'" "$RUNNER_TEMP/badging.txt"
-          grep -q "versionCode='41'" "$RUNNER_TEMP/badging.txt"
-          grep -q "versionName='0.8.7'" "$RUNNER_TEMP/badging.txt"
+          grep -q "versionCode='42'" "$RUNNER_TEMP/badging.txt"
+          grep -q "versionName='0.8.8'" "$RUNNER_TEMP/badging.txt"
           mkdir -p "$GITHUB_WORKSPACE/output"
-          cp "$APK" "$GITHUB_WORKSPACE/output/M327-PLUS-0.8.7-ITERACION-45-debug.apk"
-          sha256sum "$GITHUB_WORKSPACE/output/M327-PLUS-0.8.7-ITERACION-45-debug.apk" > "$GITHUB_WORKSPACE/output/SHA256.txt"
+          cp "$APK" "$GITHUB_WORKSPACE/output/M327-PLUS-0.8.8-ITERACION-46-debug.apk"
+          sha256sum "$GITHUB_WORKSPACE/output/M327-PLUS-0.8.8-ITERACION-46-debug.apk" > "$GITHUB_WORKSPACE/output/SHA256.txt"
       - name: Publicar APK
         uses: actions/upload-artifact@v4
         with:
-          name: M327-PLUS-0.8.7-ITERACION-45
+          name: M327-PLUS-0.8.8-ITERACION-46
           path: output/*
           if-no-files-found: error
           retention-days: 14

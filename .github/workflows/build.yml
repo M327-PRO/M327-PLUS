@@ -67,6 +67,8 @@ jobs:
           grep -q 'versionCode = 27' app/build.gradle.kts
           grep -q 'versionName = "0.7.3"' app/build.gradle.kts
           grep -q 'M327PLUS_ITERATION31_MOVIES_CINEMATIC_CATALOG_20261130' "$MAIN"
+          grep -q 'M327_ITERATION_31_MARKER' "$MAIN"
+          ! grep -q 'M327_ITERATION_28_MARKER' "$MAIN"
           grep -q 'ESTRENO DESTACADO' "$MAIN"
           grep -q 'getFeaturedMetadata' "$MAIN"
           grep -q 'PELÍCULAS ' "$MAIN"

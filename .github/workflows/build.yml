@@ -1,4 +1,4 @@
-name: M327 PLUS - Compilar Iteración 16 TV en Vivo
+name: M327 PLUS - Iteración 16 + Portadas verticales
 
 on:
   workflow_dispatch:
@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   build:
-    name: Compilar y verificar Iteración 16
+    name: Compilar y verificar Iteración 16 + Portadas
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -109,9 +109,27 @@ jobs:
         with:
           gradle-version: '8.13'
 
-      - name: Compilar APK Debug
+      - name: Compilar APK Debug (reintentos por HTTP 429)
         shell: bash
-        run: gradle --no-daemon --stacktrace clean :app:assembleDebug
+        run: |
+          set -euo pipefail
+          # Maven Central puede responder HTTP 429 (Too Many Requests).
+          # Gradle conserva en caché los artefactos descargados correctamente,
+          # por lo que repetir el build permite continuar sin reiniciar todo.
+          for attempt in 1 2 3 4; do
+            echo "Compilación, intento $attempt de 4..."
+            if gradle --no-daemon --stacktrace --max-workers=2 clean :app:assembleDebug; then
+              echo "Compilación completada."
+              exit 0
+            fi
+            if [ "$attempt" -eq 4 ]; then
+              echo "ERROR: La compilación falló después de 4 intentos. Revisar el error anterior."
+              exit 1
+            fi
+            delay=$((attempt * 30))
+            echo "Gradle falló; posible límite temporal del repositorio. Reintentando en ${delay}s..."
+            sleep "$delay"
+          done
 
       - name: Verificar APK y generar comprobantes
         shell: bash
@@ -131,8 +149,8 @@ jobs:
           grep -q "versionCode='13'" /tmp/m327-badging.txt
           grep -q "versionName='0.5.9'" /tmp/m327-badging.txt
           mkdir -p output
-          cp "$APK" output/M327-PLUS-0.5.9-ITERACION-16-PORTADAS-debug.apk
-          sha256sum output/M327-PLUS-0.5.9-ITERACION-16-PORTADAS-debug.apk > output/SHA256.txt
+          cp "$APK" output/M327-PLUS-0.5.9-ITERACION-16-BUSQUEDA-PORTADAS-debug.apk
+          sha256sum output/M327-PLUS-0.5.9-ITERACION-16-BUSQUEDA-PORTADAS-debug.apk > output/SHA256.txt
           {
             echo "Proyecto: M327 PLUS"
             echo "Versión: 0.5.9"
@@ -146,7 +164,7 @@ jobs:
       - name: Publicar APK y comprobantes
         uses: actions/upload-artifact@v4
         with:
-          name: M327-PLUS-ITER16-0.5.9-PORTADAS-${{ github.sha }}
+          name: M327-PLUS-ITER16-0.5.9-BUSQUEDA-PORTADAS-${{ github.sha }}
           path: output/*
           if-no-files-found: error
           retention-days: 14

@@ -1,22 +1,22 @@
-name: M327 PLUS - Compilar ZIP Iteracion 21
+name: M327 PLUS - Compilar ZIP Iteración 24
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - 'M327-PLUS-ITERACION-21-DISENO-CATEGORIAS.zip'
+      - 'M327-PLUS-0.6.6-ITERACION-24.zip'
       - '.github/workflows/build.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: m327-plus-iter21-zip-${{ github.ref }}
+  group: m327-plus-iter24-zip-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   build:
-    name: Extraer y compilar ZIP Iteracion 21
+    name: Extraer, validar y compilar Iteración 24
     runs-on: ubuntu-latest
     timeout-minutes: 55
     steps:
@@ -31,8 +31,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="$GITHUB_WORKSPACE/M327-PLUS-ITERACION-21-DISENO-CATEGORIAS.zip"
-          test -s "$ZIP" || { echo '::error::No se encontro M327-PLUS-ITERACION-21-DISENO-CATEGORIAS.zip en la raiz del repositorio'; exit 1; }
+          ZIP="$GITHUB_WORKSPACE/M327-PLUS-0.6.6-ITERACION-24.zip"
+          test -s "$ZIP" || { echo '::error::No se encontró el ZIP requerido en la raíz del repositorio.'; exit 1; }
           unzip -t "$ZIP"
           sha256sum "$ZIP"
           echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
@@ -42,23 +42,43 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          DEST="$RUNNER_TEMP/m327-iter21-source"
+          DEST="$RUNNER_TEMP/m327-iter24-source"
           mkdir -p "$DEST"
           unzip -q "${{ steps.source.outputs.zip }}" -d "$DEST"
           PROJECT=''
           while IFS= read -r SETTINGS; do
             DIR="$(dirname "$SETTINGS")"
-            if [[ -f "$DIR/app/build.gradle.kts" || -f "$DIR/app/build.gradle" ]]; then
-              if [[ -s "$DIR/app/src/main/AndroidManifest.xml" && -s "$DIR/app/src/main/java/com/m327/plus/MainActivity.kt" ]]; then
-                PROJECT="$DIR"
-                break
-              fi
+            if [[ -f "$DIR/app/build.gradle.kts" && -s "$DIR/app/src/main/AndroidManifest.xml" && -s "$DIR/app/src/main/java/com/m327/plus/MainActivity.kt" ]]; then
+              PROJECT="$DIR"
+              break
             fi
           done < <(find "$DEST" -type f \( -name settings.gradle.kts -o -name settings.gradle \) | sort)
-          test -n "$PROJECT" || { echo '::error::El ZIP no contiene la estructura Android esperada (settings, app/build.gradle y MainActivity.kt)'; find "$DEST" -maxdepth 5 -type f | head -100; exit 1; }
+          test -n "$PROJECT" || { echo '::error::El ZIP no contiene la estructura Android completa.'; find "$DEST" -maxdepth 6 -type f | head -120; exit 1; }
           echo "dir=$PROJECT" >> "$GITHUB_OUTPUT"
           echo "Proyecto localizado: $PROJECT"
-          grep -q 'com.m327.plus' "$PROJECT/app/build.gradle.kts" 2>/dev/null || grep -q 'com.m327.plus' "$PROJECT/app/build.gradle"
+
+      - name: Validar identidad y cambios de Iteración 24
+        working-directory: ${{ steps.project.outputs.dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          MAIN='app/src/main/java/com/m327/plus/MainActivity.kt'
+          grep -q 'com.m327.plus' app/build.gradle.kts
+          grep -q 'versionCode = 20' app/build.gradle.kts
+          grep -q 'versionName = "0.6.6"' app/build.gradle.kts
+          grep -q 'M327PLUS_ITERATION24_OFFICIAL_PLUS_LOGO_COLLAPSIBLE_SEARCH_NEON_RANKINGS_LIVE_PLAYER_20261130' "$MAIN"
+          grep -q 'mostViewedLive' "$MAIN"
+          grep -q 'premiereItems' "$MAIN"
+          grep -q 'GlobalSearchOverlay' "$MAIN"
+          grep -q 'InlineLivePlayer' "$MAIN"
+          grep -q 'SettingsDashboardPage' "$MAIN"
+          grep -q 'Cambiar servidor' "$MAIN"
+          grep -q 'weight(.75f)' "$MAIN"
+          grep -q 'expandedSearch' "$MAIN"
+          grep -q 'blurRadius = 22f' "$MAIN"
+          test -s app/src/main/res/drawable-nodpi/m327_logo.png
+          test -s app/src/main/res/drawable-nodpi/m327_launcher_foreground.png
+          echo 'Identidad, versión y cambios fuente verificados.'
 
       - name: Configurar Java 17
         uses: actions/setup-java@v4
@@ -75,7 +95,7 @@ jobs:
           set -euo pipefail
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           SDKMANAGER="$(find "$SDK/cmdline-tools" -type f -name sdkmanager | sort | tail -1)"
-          test -n "$SDKMANAGER" || { echo '::error::No se encontro sdkmanager'; exit 1; }
+          test -n "$SDKMANAGER" || { echo '::error::No se encontró sdkmanager'; exit 1; }
           yes | "$SDKMANAGER" --sdk_root="$SDK" --licenses >/dev/null || true
           for attempt in 1 2 3; do
             if "$SDKMANAGER" --sdk_root="$SDK" --install 'platform-tools' 'platforms;android-35' 'build-tools;35.0.0'; then break; fi
@@ -90,37 +110,41 @@ jobs:
         with:
           gradle-version: '8.13'
 
-      - name: Compilar fuente extraida del ZIP
+      - name: Compilar APK Debug con reintentos
         working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
         run: |
           set -euo pipefail
           for attempt in 1 2 3; do
             if gradle --no-daemon --max-workers=2 --stacktrace clean :app:assembleDebug; then exit 0; fi
-            if [[ "$attempt" -eq 3 ]]; then echo '::error::Gradle fallo despues de 3 intentos'; exit 1; fi
-            echo "Fallo de compilacion intento $attempt; reintentando..."
+            if [[ "$attempt" -eq 3 ]]; then echo '::error::Gradle falló después de 3 intentos.'; exit 1; fi
+            echo "Falló el intento $attempt; posible error temporal de Maven. Reintentando..."
             sleep $((attempt * 25))
           done
 
-      - name: Verificar APK y crear comprobantes
+      - name: Verificar APK y generar comprobantes
         working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
         run: |
           set -euo pipefail
           APK='app/build/outputs/apk/debug/app-debug.apk'
-          test -s "$APK" || { echo '::error::No se genero app-debug.apk'; find app/build/outputs -type f 2>/dev/null || true; exit 1; }
+          test -s "$APK" || { echo '::error::No se generó app-debug.apk'; find app/build/outputs -type f || true; exit 1; }
           unzip -t "$APK"
+          unzip -l "$APK" | grep -q 'classes.dex'
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)"
           test -n "$AAPT"
           "$AAPT" dump badging "$APK" | tee "$RUNNER_TEMP/m327-badging.txt"
-          grep -q "package: name='com.m327.plus'" "$RUNNER_TEMP/m327-badging.txt" || { echo '::error::El APK no corresponde a com.m327.plus'; exit 1; }
+          grep -q "package: name='com.m327.plus'" "$RUNNER_TEMP/m327-badging.txt"
+          grep -q "versionCode='20'" "$RUNNER_TEMP/m327-badging.txt"
+          grep -q "versionName='0.6.6'" "$RUNNER_TEMP/m327-badging.txt"
           mkdir -p "$GITHUB_WORKSPACE/output"
-          cp "$APK" "$GITHUB_WORKSPACE/output/M327-PLUS-ITERACION-21-debug.apk"
-          sha256sum "$GITHUB_WORKSPACE/output/M327-PLUS-ITERACION-21-debug.apk" > "$GITHUB_WORKSPACE/output/SHA256.txt"
+          cp "$APK" "$GITHUB_WORKSPACE/output/M327-PLUS-0.6.6-ITERACION-24-debug.apk"
+          sha256sum "$GITHUB_WORKSPACE/output/M327-PLUS-0.6.6-ITERACION-24-debug.apk" > "$GITHUB_WORKSPACE/output/SHA256.txt"
           {
             echo 'Proyecto: M327 PLUS'
-            echo 'Iteracion: 21 - Diseno de categorias'
-            echo "ZIP fuente: M327-PLUS-ITERACION-21-DISENO-CATEGORIAS.zip"
+            echo 'Versión: 0.6.6'
+            echo 'VersionCode: 20'
+            echo 'Iteración: 24'
             echo "Commit: $GITHUB_SHA"
             echo "Rama: $GITHUB_REF_NAME"
           } > "$GITHUB_WORKSPACE/output/BUILD-INFO.txt"
@@ -128,7 +152,7 @@ jobs:
       - name: Publicar APK y comprobantes
         uses: actions/upload-artifact@v4
         with:
-          name: M327-PLUS-ITER21-APK-${{ github.run_number }}
+          name: M327-PLUS-ITER24-0.6.6-${{ github.run_number }}
           path: output/*
           if-no-files-found: error
           retention-days: 14

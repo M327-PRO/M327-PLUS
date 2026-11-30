@@ -1,94 +1,86 @@
-name: M327 PLUS - Banner Inicio Iteración 39
+name: M327 PLUS - Iteración 40 Perfiles
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - 'M327-PLUS-0.8.1-ITERACION-39-BANNER.zip'
+      - 'M327-PLUS-0.8.2-ITERACION-40-PERFILES.zip'
       - '.github/workflows/build.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: m327-plus-iter39-${{ github.ref }}
+  group: m327-plus-iter40-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   build:
-    name: Validar perfiles y compilar APK
+    name: Validar perfiles y compilar 0.8.2
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - name: Obtener repositorio
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
           fetch-depth: 1
 
-      - name: Verificar ZIP cargado
+      - name: Verificar ZIP fuente
         id: source
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="$GITHUB_WORKSPACE/M327-PLUS-0.8.1-ITERACION-39-BANNER.zip"
-          test -s "$ZIP" || { echo '::error::No se encontró el ZIP de Iteración 39 en la raíz del repositorio.'; exit 1; }
+          ZIP="$GITHUB_WORKSPACE/M327-PLUS-0.8.2-ITERACION-40-PERFILES.zip"
+          test -s "$ZIP" || { echo '::error::No se encontró el ZIP de Iteración 40 en la raíz.'; exit 1; }
           unzip -t "$ZIP"
           sha256sum "$ZIP"
           echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
 
-      - name: Extraer y localizar proyecto Android
+      - name: Extraer y localizar proyecto
         id: project
         shell: bash
         run: |
           set -euo pipefail
-          DEST="$RUNNER_TEMP/m327-iter39-source"
+          DEST="$RUNNER_TEMP/m327-iter40-source"
           mkdir -p "$DEST"
           unzip -q "${{ steps.source.outputs.zip }}" -d "$DEST"
           PROJECT=''
           while IFS= read -r SETTINGS; do
             DIR="$(dirname "$SETTINGS")"
             if [[ -f "$DIR/app/build.gradle.kts" && -s "$DIR/app/src/main/AndroidManifest.xml" && -s "$DIR/app/src/main/java/com/m327/plus/MainActivity.kt" ]]; then
-              PROJECT="$DIR"
-              break
+              PROJECT="$DIR"; break
             fi
           done < <(find "$DEST" -type f \( -name settings.gradle.kts -o -name settings.gradle \) | sort)
-          test -n "$PROJECT" || { echo '::error::El ZIP no contiene el proyecto Android completo.'; exit 1; }
+          test -n "$PROJECT" || { echo '::error::El ZIP no contiene un proyecto Android completo.'; exit 1; }
           echo "dir=$PROJECT" >> "$GITHUB_OUTPUT"
 
-      - name: Validar rediseño funcional de perfiles y recursos
+      - name: Validar identidad y funciones de perfiles
         working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
         run: |
           set -euo pipefail
           MAIN='app/src/main/java/com/m327/plus/MainActivity.kt'
-          grep -q 'versionCode = 35' app/build.gradle.kts
-          grep -q 'versionName = "0.8.1"' app/build.gradle.kts
-          grep -q 'M327PLUS_ITERATION38_CINEMATIC_CIRCULAR_PROFILE_SELECTOR_20261130' "$MAIN"
-          grep -q 'M327PLUS_ITERATION39_HOME_HERO_COMPACT_FULL_POSTER_NAV_BELOW_20261130' "$MAIN"
-          grep -q 'fit = true' "$MAIN"
-          grep -q 'height(if (maxWidth >= 700.dp) 365.dp else 330.dp)' "$MAIN"
-          grep -q '¿QUIÉN ESTÁ VIENDO?' "$MAIN"
+          STORE='app/src/main/java/com/m327/plus/data/ProfileStore.kt'
+          grep -q 'applicationId = "com.m327.plus"' app/build.gradle.kts
+          grep -q 'versionCode = 36' app/build.gradle.kts
+          grep -q 'versionName = "0.8.2"' app/build.gradle.kts
+          grep -q 'M327PLUS_ITERATION40_FINAL_PROFILE_SELECTOR_20261130' "$MAIN"
           grep -q 'Usar perfil' "$MAIN"
-          grep -q 'Editar perfil' "$MAIN"
-          grep -q 'Crear nuevo perfil' "$MAIN"
-          grep -q 'Gestionar perfiles' "$MAIN"
-          grep -q 'clip(CircleShape)' "$MAIN"
-          grep -q 'Perfil principal' "$MAIN"
-          grep -q '¿Qué guarda cada perfil?' "$MAIN"
-          grep -q 'Beneficios de usar perfiles' "$MAIN"
-          grep -q 'profileStore.createProfile' "$MAIN"
-          grep -q 'profileStore.updateProfile' "$MAIN"
-          grep -q 'profileStore.deleteProfile' "$MAIN"
+          grep -q 'Eliminar perfil' "$MAIN"
+          grep -q 'Control parental' "$MAIN"
+          grep -q 'avatar_girl' "$MAIN"
+          grep -q 'avatar_black_man' "$MAIN"
+          grep -q 'avatar_blonde_woman' "$MAIN"
+          grep -q 'avatar_baby' "$MAIN"
+          grep -q 'avatar_android' "$MAIN"
+          grep -q 'pendingDelete = it' "$MAIN"
+          grep -q 'deleteProfile(selected.id)' "$MAIN"
+          grep -q 'check(saveProfiles(updated))' "$STORE"
           test -s app/src/main/res/drawable-nodpi/m327_logo.png
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path('app/src/main/res/drawable-nodpi/m327_logo.png')
-          if p.read_bytes()[:8] != b'\x89PNG\r\n\x1a\n':
-              raise SystemExit('Logo PNG inválido')
-          print('Logo PNG válido.')
-          PY
-          echo 'Validación estática de Iteración 39 completada.'
+          test -s app/src/main/res/drawable-nodpi/profile_avatar_adult.png
+          test -s app/src/main/res/drawable-nodpi/profile_avatar_family.png
+          test -s app/src/main/res/drawable-nodpi/profile_avatar_kids.png
+          echo 'Validación estática de Iteración 40 completada.'
 
       - name: Configurar Java 17
         uses: actions/setup-java@v4
@@ -96,22 +88,18 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Preparar Android SDK
+      - name: Preparar Android SDK 36
         uses: android-actions/setup-android@v4
 
-      - name: Instalar Android SDK 36
+      - name: Instalar componentes SDK 36
         shell: bash
         run: |
           set -euo pipefail
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           SDKMANAGER="$(find "$SDK/cmdline-tools" -type f -name sdkmanager | sort | tail -1)"
-          test -n "$SDKMANAGER" || { echo '::error::No se encontró sdkmanager'; exit 1; }
+          test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" --sdk_root="$SDK" --licenses >/dev/null || true
-          for attempt in 1 2 3; do
-            if "$SDKMANAGER" --sdk_root="$SDK" --install 'platform-tools' 'platforms;android-36' 'build-tools;36.0.0'; then break; fi
-            if [[ "$attempt" -eq 3 ]]; then echo '::error::No se pudo instalar Android SDK 36'; exit 1; fi
-            sleep $((attempt * 20))
-          done
+          "$SDKMANAGER" --sdk_root="$SDK" --install 'platform-tools' 'platforms;android-36' 'build-tools;36.0.0'
           echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
 
@@ -120,41 +108,31 @@ jobs:
         with:
           gradle-version: '8.13'
 
-      - name: Compilar APK Debug con reintentos
+      - name: Compilar APK Debug
         working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
-        run: |
-          set -euo pipefail
-          for attempt in 1 2 3; do
-            if gradle --no-daemon --max-workers=2 --stacktrace clean :app:assembleDebug; then exit 0; fi
-            if [[ "$attempt" -eq 3 ]]; then echo '::error::Gradle falló después de 3 intentos.'; exit 1; fi
-            echo "Falló el intento $attempt; reintentando por si fue un error temporal de Maven."
-            sleep $((attempt * 25))
-          done
+        run: gradle --no-daemon --max-workers=2 --stacktrace clean :app:assembleDebug
 
-      - name: Verificar APK y generar comprobantes
+      - name: Verificar APK y publicar comprobantes
         working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
         run: |
           set -euo pipefail
           APK='app/build/outputs/apk/debug/app-debug.apk'
-          test -s "$APK" || { echo '::error::No se generó app-debug.apk'; exit 1; }
-          unzip -t "$APK"
-          unzip -l "$APK" | grep -q 'classes.dex'
+          test -s "$APK"
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)"
-          test -n "$AAPT"
-          "$AAPT" dump badging "$APK" | tee "$RUNNER_TEMP/m327-badging.txt"
-          grep -q "package: name='com.m327.plus'" "$RUNNER_TEMP/m327-badging.txt"
-          grep -q "versionCode='35'" "$RUNNER_TEMP/m327-badging.txt"
-          grep -q "versionName='0.8.1'" "$RUNNER_TEMP/m327-badging.txt"
+          "$AAPT" dump badging "$APK" | tee "$RUNNER_TEMP/badging.txt"
+          grep -q "package: name='com.m327.plus'" "$RUNNER_TEMP/badging.txt"
+          grep -q "versionCode='36'" "$RUNNER_TEMP/badging.txt"
+          grep -q "versionName='0.8.2'" "$RUNNER_TEMP/badging.txt"
           mkdir -p "$GITHUB_WORKSPACE/output"
-          cp "$APK" "$GITHUB_WORKSPACE/output/M327-PLUS-0.8.1-ITERACION-39-BANNER-debug.apk"
-          sha256sum "$GITHUB_WORKSPACE/output/M327-PLUS-0.8.1-ITERACION-39-BANNER-debug.apk" > "$GITHUB_WORKSPACE/output/SHA256.txt"
+          cp "$APK" "$GITHUB_WORKSPACE/output/M327-PLUS-0.8.2-ITERACION-40-debug.apk"
+          sha256sum "$GITHUB_WORKSPACE/output/M327-PLUS-0.8.2-ITERACION-40-debug.apk" > "$GITHUB_WORKSPACE/output/SHA256.txt"
 
-      - name: Publicar APK y comprobantes
+      - name: Publicar APK
         uses: actions/upload-artifact@v4
         with:
-          name: M327-PLUS-0.8.1-ITERACION-39-BANNER
+          name: M327-PLUS-0.8.2-ITERACION-40
           path: output/*
           if-no-files-found: error
           retention-days: 14

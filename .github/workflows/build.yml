@@ -1,22 +1,22 @@
-name: M327 PLUS - Iteración 43 Acceso MultiDNS
+name: M327 PLUS - Iteración 44 Perfiles
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - 'M327-PLUS-0.8.5-ITERACION-43-ACCESO-MULTIDNS.zip'
+      - 'M327-PLUS-0.8.6-ITERACION-44-PERFILES-REALISTAS.zip'
       - '.github/workflows/build.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: m327-plus-iter43-${{ github.ref }}
+  group: m327-plus-iter44-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   build:
-    name: Validar acceso MultiDNS y compilar 0.8.5
+    name: Validar perfiles y compilar 0.8.6
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -29,8 +29,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="$GITHUB_WORKSPACE/M327-PLUS-0.8.5-ITERACION-43-ACCESO-MULTIDNS.zip"
-          test -s "$ZIP" || { echo '::error::No se encontró el ZIP fuente de Iteración 43.'; exit 1; }
+          ZIP="$GITHUB_WORKSPACE/M327-PLUS-0.8.6-ITERACION-44-PERFILES-REALISTAS.zip"
+          test -s "$ZIP" || { echo '::error::No se encontró el ZIP fuente de Iteración 44.'; exit 1; }
           unzip -t "$ZIP"
           sha256sum "$ZIP"
           echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
@@ -39,7 +39,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          DEST="$RUNNER_TEMP/m327-iter43-source"
+          DEST="$RUNNER_TEMP/m327-iter44-source"
           mkdir -p "$DEST"
           unzip -q "${{ steps.source.outputs.zip }}" -d "$DEST"
           PROJECT=''
@@ -49,26 +49,27 @@ jobs:
           done < <(find "$DEST" -type f -name settings.gradle.kts | sort)
           test -n "$PROJECT" || { echo '::error::El ZIP no contiene un proyecto Android completo.'; exit 1; }
           echo "dir=$PROJECT" >> "$GITHUB_OUTPUT"
-      - name: Validar login y recursos oficiales
+      - name: Validar perfiles y recursos
         working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
         run: |
           set -euo pipefail
           MAIN='app/src/main/java/com/m327/plus/MainActivity.kt'
           grep -q 'applicationId = "com.m327.plus"' app/build.gradle.kts
-          grep -q 'versionCode = 39' app/build.gradle.kts
-          grep -q 'versionName = "0.8.5"' app/build.gradle.kts
-          grep -q 'M327PLUS_ITERATION43_MULTIDNS_CINEMATIC_LOGIN_REMEMBERED_SESSION_20261130' "$MAIN"
-          grep -q 'Acceso MultiDNS' "$MAIN"
-          grep -q 'Recordar mi sesión' "$MAIN"
-          grep -q 'Credenciales protegidas' "$MAIN"
-          grep -q 'Identificando servidor' "$MAIN"
-          grep -q 'm327_logo' "$MAIN"
-          grep -q 'profile_cinema_bg' "$MAIN"
+          grep -q 'versionCode = 40' app/build.gradle.kts
+          grep -q 'versionName = "0.8.6"' app/build.gradle.kts
+          grep -q 'M327PLUS_ITERATION44_PROFILE_REFERENCE_EXACT_LAYOUT_12_PHOTOREAL_AVATARS_20261130' "$MAIN"
+          grep -q '¿QUIÉN ESTÁ VIENDO?' "$MAIN"
+          grep -q 'Perfil principal' "$MAIN"
+          grep -q 'Usar perfil' "$MAIN"
+          grep -q 'Control parental' "$MAIN"
+          grep -q 'ELIGE TU AVATAR' "$MAIN"
           test -s app/src/main/res/drawable-nodpi/m327_logo.png
           test -s app/src/main/res/drawable-nodpi/profile_cinema_bg.webp
-          grep -q 'AES/GCM/NoPadding' app/src/main/java/com/m327/plus/data/EncryptedServerStore.kt
-          echo 'Validación estática del acceso MultiDNS completada.'
+          for avatar in profile_avatar_adult.png profile_avatar_family.png profile_avatar_kids.png portrait_man.webp portrait_woman.webp portrait_boy.webp portrait_girl.webp portrait_black_man.webp portrait_blonde_woman.webp portrait_baby.webp portrait_older_woman.webp portrait_android.webp; do
+            test -s "app/src/main/res/drawable-nodpi/$avatar"
+          done
+          echo 'Validación estática de perfiles completada.'
       - name: Configurar Java 17
         uses: actions/setup-java@v4
         with:
@@ -105,15 +106,15 @@ jobs:
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)"
           "$AAPT" dump badging "$APK" | tee "$RUNNER_TEMP/badging.txt"
           grep -q "package: name='com.m327.plus'" "$RUNNER_TEMP/badging.txt"
-          grep -q "versionCode='39'" "$RUNNER_TEMP/badging.txt"
-          grep -q "versionName='0.8.5'" "$RUNNER_TEMP/badging.txt"
+          grep -q "versionCode='40'" "$RUNNER_TEMP/badging.txt"
+          grep -q "versionName='0.8.6'" "$RUNNER_TEMP/badging.txt"
           mkdir -p "$GITHUB_WORKSPACE/output"
-          cp "$APK" "$GITHUB_WORKSPACE/output/M327-PLUS-0.8.5-ITERACION-43-debug.apk"
-          sha256sum "$GITHUB_WORKSPACE/output/M327-PLUS-0.8.5-ITERACION-43-debug.apk" > "$GITHUB_WORKSPACE/output/SHA256.txt"
+          cp "$APK" "$GITHUB_WORKSPACE/output/M327-PLUS-0.8.6-ITERACION-44-debug.apk"
+          sha256sum "$GITHUB_WORKSPACE/output/M327-PLUS-0.8.6-ITERACION-44-debug.apk" > "$GITHUB_WORKSPACE/output/SHA256.txt"
       - name: Publicar APK
         uses: actions/upload-artifact@v4
         with:
-          name: M327-PLUS-0.8.5-ITERACION-43
+          name: M327-PLUS-0.8.6-ITERACION-44
           path: output/*
           if-no-files-found: error
           retention-days: 14

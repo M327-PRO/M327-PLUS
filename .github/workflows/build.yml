@@ -1,27 +1,24 @@
-name: M327 PLUS - Compilar ZIP Iteracion 20
+name: M327 PLUS - Iteracion 21 - Diseno de catalogos
 
 on:
   workflow_dispatch:
+  # Ejecutar en cualquier rama para que el commit del usuario no quede
+  # excluido por un nombre de rama antiguo.
   push:
-    branches:
-      - main
-      - prueba-m327-plus-iteracion-15
-    paths:
-      - 'M327-PLUS-0.6.3-ITERACION-20-CAMBIOS.zip'
-      - '.github/workflows/build.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: m327-plus-iter20-zip-${{ github.ref }}
+  group: m327-plus-iter21-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   build:
-    name: Extraer, validar y compilar el ZIP Iteracion 20
+    name: Compilar y verificar Iteracion 21
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 50
+
     steps:
       - name: Obtener el commit exacto
         uses: actions/checkout@v4
@@ -29,121 +26,113 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 1
 
-      - name: Seleccionar ZIP exacto
-        id: source
+      - name: Verificar estructura y fuente de Iteracion 21
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="$GITHUB_WORKSPACE/M327-PLUS-0.6.3-ITERACION-20-CAMBIOS.zip"
-          test -s "$ZIP" || { echo '::error::No se encontró el ZIP de Iteración 20 en la raíz.'; exit 1; }
-          echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
-          sha256sum "$ZIP"
-
-      - name: Extraer y localizar el proyecto Android
-        id: project
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/m327-source"
-          unzip -q "${{ steps.source.outputs.zip }}" -d "$RUNNER_TEMP/m327-source"
-          PROJECT=''
-          while IFS= read -r SETTINGS; do
-            DIR="$(dirname "$SETTINGS")"
-            if { [ -f "$DIR/app/build.gradle" ] || [ -f "$DIR/app/build.gradle.kts" ]; } && [ -f "$DIR/app/src/main/AndroidManifest.xml" ]; then
-              PROJECT="$DIR"; break
-            fi
-          done < <(find "$RUNNER_TEMP/m327-source" -type f \( -name settings.gradle -o -name settings.gradle.kts \) | sort)
-          test -n "$PROJECT" || { echo '::error::El ZIP no contiene un proyecto Android completo.'; exit 1; }
-          test -f "$PROJECT/app/src/main/java/com/m327/plus/MainActivity.kt"
-          grep -q 'com.m327.plus' "$PROJECT/app/build.gradle.kts" || grep -q 'com.m327.plus' "$PROJECT/app/build.gradle"
-          echo "dir=$PROJECT" >> "$GITHUB_OUTPUT"
-          echo "Proyecto seleccionado: $PROJECT"
+          test -f settings.gradle.kts || { echo '::error::Falta settings.gradle.kts en la raiz del repositorio.'; exit 1; }
+          test -f build.gradle.kts || { echo '::error::Falta build.gradle.kts en la raiz del repositorio.'; exit 1; }
+          test -f app/build.gradle.kts || { echo '::error::Falta app/build.gradle.kts.'; exit 1; }
+          test -f app/src/main/AndroidManifest.xml || { echo '::error::Falta AndroidManifest.xml.'; exit 1; }
+          test -f app/src/main/java/com/m327/plus/MainActivity.kt || { echo '::error::No se encontro MainActivity.kt.'; exit 1; }
+          grep -q 'private fun CatalogSection(' app/src/main/java/com/m327/plus/MainActivity.kt || { echo '::error::No se encontro CatalogSection de la Iteracion 21.'; exit 1; }
+          grep -q 'private fun ContentDetailPage(' app/src/main/java/com/m327/plus/MainActivity.kt || { echo '::error::No se encontro ContentDetailPage de la Iteracion 21.'; exit 1; }
+          grep -q 'applicationId = "com.m327.plus"' app/build.gradle.kts || { echo '::error::El applicationId no coincide con com.m327.plus.'; exit 1; }
+          grep -q 'versionCode = 17' app/build.gradle.kts || { echo '::error::El versionCode esperado para esta fuente no es 17.'; exit 1; }
+          grep -q 'versionName = "0.6.3"' app/build.gradle.kts || { echo '::error::El versionName esperado para esta fuente no es 0.6.3.'; exit 1; }
+          echo 'Estructura, package, version y componentes de catalogo verificados.'
 
       - name: Configurar Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
 
-      - name: Configurar Android SDK
+      - name: Preparar Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Instalar componentes Android SDK 35
+      - name: Instalar Android SDK 35
         shell: bash
         run: |
           set -euo pipefail
-          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          SDKMANAGER="$(find "$SDK/cmdline-tools" -type f -name sdkmanager | sort | tail -1)"
-          test -n "$SDKMANAGER"
-          yes | "$SDKMANAGER" --sdk_root="$SDK" --licenses >/dev/null || true
-          "$SDKMANAGER" --sdk_root="$SDK" --install 'platform-tools' 'platforms;android-35' 'build-tools;35.0.0'
-          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$SDK_ROOT" || { echo '::error::ANDROID_HOME/ANDROID_SDK_ROOT no esta definido.'; exit 1; }
+          for attempt in 1 2 3; do
+            if sdkmanager --sdk_root="$SDK_ROOT" --install \
+              'platform-tools' \
+              'platforms;android-35' \
+              'build-tools;35.0.0'; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo '::error::No se pudieron instalar los componentes Android SDK tras 3 intentos.'
+              exit 1
+            fi
+            echo "Instalacion SDK fallida; reintento $attempt/3 en 20 segundos."
+            sleep 20
+          done
+          test -d "$SDK_ROOT/platforms/android-35"
+          test -d "$SDK_ROOT/build-tools/35.0.0"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
 
-      - name: Configurar Gradle y cache de dependencias
+      - name: Configurar Gradle 8.13
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
           cache-read-only: false
-          cache-cleanup: on-success
 
-      - name: Añadir espejo de Maven Central y reintentos ante HTTP 429
-        working-directory: ${{ steps.project.outputs.dir }}
+      - name: Compilar APK Debug con reintentos para errores temporales Maven
         shell: bash
         run: |
           set -euo pipefail
-          cat > "$RUNNER_TEMP/m327-init.gradle" <<'GRADLE'
-          gradle.beforeSettings { settings ->
-              settings.pluginManagement.repositories {
-                  maven { url = uri('https://maven-central.storage-download.googleapis.com/maven2') }
-              }
-          }
-          gradle.settingsEvaluated { settings ->
-              settings.dependencyResolutionManagement.repositories {
-                  maven { url = uri('https://maven-central.storage-download.googleapis.com/maven2') }
-              }
-          }
-          GRADLE
           for attempt in 1 2 3; do
-            echo "Compilación intento $attempt de 3"
-            if gradle --no-daemon --max-workers=2 --stacktrace --init-script "$RUNNER_TEMP/m327-init.gradle" :app:assembleDebug; then
+            if gradle --no-daemon --max-workers=2 --stacktrace clean :app:assembleDebug; then
               exit 0
             fi
-            if [ "$attempt" -lt 3 ]; then
-              wait_seconds=$((attempt * 30))
-              echo "La compilación falló; esperando ${wait_seconds}s antes de reintentar (posible límite HTTP 429)."
-              sleep "$wait_seconds"
+            if [ "$attempt" -eq 3 ]; then
+              echo '::error::Gradle fallo despues de 3 intentos. Revisa el primer error real en el log.'
+              exit 1
             fi
+            wait_seconds=$((attempt * 30))
+            echo "Compilacion fallida; reintentando en ${wait_seconds}s por posible HTTP 429 o fallo temporal de Maven."
+            sleep "$wait_seconds"
           done
-          echo '::error::La compilación falló después de 3 intentos. Revisar el primer error real de Gradle.'
-          exit 1
 
-      - name: Verificar APK y preparar artefactos
-        working-directory: ${{ steps.project.outputs.dir }}
+      - name: Verificar APK y generar comprobantes
         shell: bash
         run: |
           set -euo pipefail
           APK='app/build/outputs/apk/debug/app-debug.apk'
-          test -s "$APK" || { echo '::error::Gradle no generó el APK esperado.'; find app/build/outputs -type f || true; exit 1; }
-          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)"
-          test -n "$AAPT"
-          "$AAPT" dump badging "$APK" | tee "$RUNNER_TEMP/m327-badging.txt"
-          grep -q "package: name='com.m327.plus'" "$RUNNER_TEMP/m327-badging.txt"
-          mkdir -p "$GITHUB_WORKSPACE/output"
-          cp "$APK" "$GITHUB_WORKSPACE/output/M327-PLUS-0.6.3-ITERACION-20-debug.apk"
-          sha256sum "$GITHUB_WORKSPACE/output/M327-PLUS-0.6.3-ITERACION-20-debug.apk" > "$GITHUB_WORKSPACE/output/SHA256.txt"
+          test -s "$APK" || { echo '::error::No se genero app-debug.apk.'; exit 1; }
+          unzip -t "$APK"
+          unzip -l "$APK" | grep -q 'classes.dex' || { echo '::error::El APK no contiene classes.dex.'; exit 1; }
+          test "$(stat -c%s "$APK")" -gt 100000 || { echo '::error::El APK es sospechosamente pequeno.'; exit 1; }
+          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          test -x "$AAPT" || { echo '::error::No se encontro aapt.'; exit 1; }
+          "$AAPT" dump badging "$APK" | tee /tmp/m327-badging.txt
+          grep -q "package: name='com.m327.plus'" /tmp/m327-badging.txt
+          grep -q "versionCode='17'" /tmp/m327-badging.txt
+          grep -q "versionName='0.6.3'" /tmp/m327-badging.txt
+          mkdir -p output
+          cp "$APK" output/M327-PLUS-0.6.3-ITERACION-21-DISENO-CATALOGOS-debug.apk
+          sha256sum output/M327-PLUS-0.6.3-ITERACION-21-DISENO-CATALOGOS-debug.apk > output/SHA256.txt
           {
             echo 'Proyecto: M327 PLUS'
-            echo 'ZIP fuente: M327-PLUS-0.6.3-ITERACION-20-CAMBIOS.zip'
-            echo "Commit: $GITHUB_SHA"
-            echo "Rama: $GITHUB_REF_NAME"
-            echo "Directorio compilado: ${{ steps.project.outputs.dir }}"
-          } > "$GITHUB_WORKSPACE/output/BUILD-INFO.txt"
+            echo 'Iteracion: 21 - Diseno de TV en Vivo, Peliculas y Series'
+            echo 'Version: 0.6.3'
+            echo 'VersionCode: 17'
+            echo "Commit: ${GITHUB_SHA}"
+            echo "Rama: ${GITHUB_REF_NAME}"
+            echo 'Fuente: codigo del repositorio en el commit indicado.'
+          } > output/BUILD-INFO.txt
+          ls -lh output
 
       - name: Publicar APK y comprobantes
         uses: actions/upload-artifact@v4
         with:
-          name: M327-PLUS-ITERACION-20-APK-${{ github.run_number }}
+          name: M327-PLUS-ITER21-0.6.3-${{ github.sha }}
           path: output/*
           if-no-files-found: error
           retention-days: 14

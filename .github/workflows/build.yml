@@ -1,22 +1,22 @@
-name: M327 PLUS - Inicio Iteración 37
+name: M327 PLUS - Perfiles Iteración 38
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - 'M327-PLUS-0.7.9-ITERACION-37.zip'
+      - 'M327-PLUS-0.8.0-ITERACION-38-PERFILES.zip'
       - '.github/workflows/build.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: m327-plus-iter37-${{ github.ref }}
+  group: m327-plus-iter38-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   build:
-    name: Validar Inicio y compilar APK
+    name: Validar perfiles y compilar APK
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -31,8 +31,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="$GITHUB_WORKSPACE/M327-PLUS-0.7.9-ITERACION-37.zip"
-          test -s "$ZIP" || { echo '::error::No se encontró el ZIP de Iteración 37 en la raíz del repositorio.'; exit 1; }
+          ZIP="$GITHUB_WORKSPACE/M327-PLUS-0.8.0-ITERACION-38-PERFILES.zip"
+          test -s "$ZIP" || { echo '::error::No se encontró el ZIP de Iteración 38 en la raíz del repositorio.'; exit 1; }
           unzip -t "$ZIP"
           sha256sum "$ZIP"
           echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
@@ -42,7 +42,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          DEST="$RUNNER_TEMP/m327-iter37-source"
+          DEST="$RUNNER_TEMP/m327-iter38-source"
           mkdir -p "$DEST"
           unzip -q "${{ steps.source.outputs.zip }}" -d "$DEST"
           PROJECT=''
@@ -56,25 +56,27 @@ jobs:
           test -n "$PROJECT" || { echo '::error::El ZIP no contiene el proyecto Android completo.'; exit 1; }
           echo "dir=$PROJECT" >> "$GITHUB_OUTPUT"
 
-      - name: Validar cambios reales de Inicio y recursos
+      - name: Validar rediseño funcional de perfiles y recursos
         working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
         run: |
           set -euo pipefail
           MAIN='app/src/main/java/com/m327/plus/MainActivity.kt'
-          grep -q 'versionCode = 33' app/build.gradle.kts
-          grep -q 'versionName = "0.7.9"' app/build.gradle.kts
-          grep -q 'M327PLUS_ITERATION37_HOME_HERO_EDGE_NAV_BELOW_TOP10_NEON_20261130' "$MAIN"
-          grep -q 'Navegación principal debajo del banner' "$MAIN"
-          grep -q 'background(Brush.horizontalGradient' "$MAIN"
-          grep -q 'Top 10 películas' "$MAIN"
-          grep -q 'rank >= 100 -> 34.sp; rank >= 10 -> 48.sp' "$MAIN"
-          grep -q 'rank.length == 1 -> 100.sp' "$MAIN"
-          grep -q 'rank.length == 2 -> 64.sp' "$MAIN"
-          grep -q 'rank.length == 3' "$MAIN" || grep -q 'else -> 42.sp' "$MAIN"
-          grep -q 'rank.length == 2 -> 193.dp' "$MAIN"
-          grep -q 'else -> 192.dp' "$MAIN"
-          grep -q 'Text("Inicio"' "$MAIN"
+          grep -q 'versionCode = 34' app/build.gradle.kts
+          grep -q 'versionName = "0.8.0"' app/build.gradle.kts
+          grep -q 'M327PLUS_ITERATION38_CINEMATIC_CIRCULAR_PROFILE_SELECTOR_20261130' "$MAIN"
+          grep -q '¿QUIÉN ESTÁ VIENDO?' "$MAIN"
+          grep -q 'Usar perfil' "$MAIN"
+          grep -q 'Editar perfil' "$MAIN"
+          grep -q 'Crear nuevo perfil' "$MAIN"
+          grep -q 'Gestionar perfiles' "$MAIN"
+          grep -q 'clip(CircleShape)' "$MAIN"
+          grep -q 'Perfil principal' "$MAIN"
+          grep -q '¿Qué guarda cada perfil?' "$MAIN"
+          grep -q 'Beneficios de usar perfiles' "$MAIN"
+          grep -q 'profileStore.createProfile' "$MAIN"
+          grep -q 'profileStore.updateProfile' "$MAIN"
+          grep -q 'profileStore.deleteProfile' "$MAIN"
           test -s app/src/main/res/drawable-nodpi/m327_logo.png
           python3 - <<'PY'
           from pathlib import Path
@@ -83,7 +85,7 @@ jobs:
               raise SystemExit('Logo PNG inválido')
           print('Logo PNG válido.')
           PY
-          echo 'Validación estática de Iteración 37 completada.'
+          echo 'Validación estática de Iteración 38 completada.'
 
       - name: Configurar Java 17
         uses: actions/setup-java@v4
@@ -140,16 +142,16 @@ jobs:
           test -n "$AAPT"
           "$AAPT" dump badging "$APK" | tee "$RUNNER_TEMP/m327-badging.txt"
           grep -q "package: name='com.m327.plus'" "$RUNNER_TEMP/m327-badging.txt"
-          grep -q "versionCode='33'" "$RUNNER_TEMP/m327-badging.txt"
-          grep -q "versionName='0.7.9'" "$RUNNER_TEMP/m327-badging.txt"
+          grep -q "versionCode='34'" "$RUNNER_TEMP/m327-badging.txt"
+          grep -q "versionName='0.8.0'" "$RUNNER_TEMP/m327-badging.txt"
           mkdir -p "$GITHUB_WORKSPACE/output"
-          cp "$APK" "$GITHUB_WORKSPACE/output/M327-PLUS-0.7.9-ITERACION-37-debug.apk"
-          sha256sum "$GITHUB_WORKSPACE/output/M327-PLUS-0.7.9-ITERACION-37-debug.apk" > "$GITHUB_WORKSPACE/output/SHA256.txt"
+          cp "$APK" "$GITHUB_WORKSPACE/output/M327-PLUS-0.8.0-ITERACION-38-PERFILES-debug.apk"
+          sha256sum "$GITHUB_WORKSPACE/output/M327-PLUS-0.8.0-ITERACION-38-PERFILES-debug.apk" > "$GITHUB_WORKSPACE/output/SHA256.txt"
 
       - name: Publicar APK y comprobantes
         uses: actions/upload-artifact@v4
         with:
-          name: M327-PLUS-0.7.9-ITERACION-37
+          name: M327-PLUS-0.8.0-ITERACION-38-PERFILES
           path: output/*
           if-no-files-found: error
           retention-days: 14

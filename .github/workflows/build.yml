@@ -72,13 +72,37 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Configurar Android SDK
+      # Evita pasar varios paquetes como una sola cadena a setup-android.
+      # La instalación se realiza en un paso separado y explícito.
+      - name: Preparar herramientas Android
         uses: android-actions/setup-android@v4
         with:
-          packages: |
-            platform-tools
-            platforms;android-35
-            build-tools;35.0.0
+          packages: ''
+
+      - name: Instalar Android SDK 35
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$SDK_ROOT" || { echo "ERROR: ANDROID_HOME/ANDROID_SDK_ROOT no está definido."; exit 1; }
+          echo "Android SDK: $SDK_ROOT"
+          for attempt in 1 2 3; do
+            if sdkmanager --sdk_root="$SDK_ROOT" --install \
+              "platform-tools" \
+              "platforms;android-35" \
+              "build-tools;35.0.0"; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "ERROR: No se pudieron instalar los paquetes Android SDK después de 3 intentos."
+              exit 1
+            fi
+            echo "Intento $attempt falló; reintentando en 20 segundos..."
+            sleep 20
+          done
+          test -d "$SDK_ROOT/platforms/android-35"
+          test -d "$SDK_ROOT/build-tools/35.0.0"
+          sdkmanager --sdk_root="$SDK_ROOT" --list_installed
 
       - name: Configurar Gradle 8.13
         uses: gradle/actions/setup-gradle@v4

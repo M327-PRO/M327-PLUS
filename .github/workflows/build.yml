@@ -1,236 +1,120 @@
-name: M327 PLUS - Compilar Iteración 15 MULTIDNS
+name: M327 PLUS - Compilar Iteración 16 TV en Vivo
 
 on:
   workflow_dispatch:
-
   push:
     branches:
+      - main
       - prueba-m327-plus-iteracion-15
     paths:
-      - 'M327-PLUS-ITERACION-15-MULTIDNS-ARRANQUE-VERIFICABLE.zip'
+      - 'M327-PLUS-ITERACION-16-TV-LIVE-FIX.zip'
       - '.github/workflows/build.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: m327-plus-iter15-${{ github.ref }}
+  group: m327-plus-iter16-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   build:
-    name: Compilar y verificar APK
+    name: Compilar y verificar Iteración 16
     runs-on: ubuntu-latest
     timeout-minutes: 45
-
     steps:
-
-      # 1. Obtener el repositorio
-      - name: Obtener código del repositorio
+      - name: Obtener el commit exacto
         uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 1
 
-      # 2. Verificar y extraer el ZIP
-      - name: Extraer ZIP de Iteración 15
-        id: project
+      - name: Extraer ZIP de Iteración 16
         shell: bash
         run: |
           set -euo pipefail
-
-          ZIP="M327-PLUS-ITERACION-15-MULTIDNS-ARRANQUE-VERIFICABLE.zip"
-          DEST="$RUNNER_TEMP/m327-plus-project"
-
-          if [ ! -s "$ZIP" ]; then
-            echo "ERROR: No se encontró el ZIP."
-            exit 1
-          fi
-
-          mkdir -p "$DEST"
-
-          python3 - "$ZIP" "$DEST" <<'PY'
-          import pathlib
-          import sys
-          import zipfile
-
+          ZIP="M327-PLUS-ITERACION-16-TV-LIVE-FIX.zip"
+          test -s "$ZIP" || { echo "ERROR: No se encontró $ZIP en la raíz."; exit 1; }
+          python3 - "$ZIP" "$RUNNER_TEMP/m327-plus-iter16" <<'PY'
+          import pathlib, sys, zipfile
           archive = pathlib.Path(sys.argv[1])
-          destination = pathlib.Path(sys.argv[2]).resolve()
-
+          target = pathlib.Path(sys.argv[2]).resolve()
+          target.mkdir(parents=True, exist_ok=True)
           with zipfile.ZipFile(archive) as z:
               bad = z.testzip()
-
               if bad:
                   raise SystemExit(f"ZIP dañado: {bad}")
-
-              for item in z.infolist():
-                  target = (destination / item.filename).resolve()
-
-                  if target != destination and destination not in target.parents:
-                      raise SystemExit(
-                          f"Ruta insegura: {item.filename}"
-                      )
-
-              z.extractall(destination)
-
-          print("ZIP verificado y extraído correctamente.")
+              for entry in z.infolist():
+                  dest = (target / entry.filename).resolve()
+                  if dest != target and target not in dest.parents:
+                      raise SystemExit(f"Ruta insegura: {entry.filename}")
+              z.extractall(target)
           PY
+          cp -a "$RUNNER_TEMP/m327-plus-iter16/." "$GITHUB_WORKSPACE/"
 
-          PROJECT="$(find "$DEST" \
-            -name settings.gradle.kts \
-            -printf '%h\n' | head -n 1)"
+      - name: Verificar fuentes de Iteración 16
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f settings.gradle.kts
+          test -f build.gradle.kts
+          test -f app/build.gradle.kts
+          grep -q 'M327PLUS_ITER16_LIVE_DIRECT_PLAY_20261129' app/src/main/java/com/m327/plus/MainActivity.kt
+          grep -q 'playContent(item: XtreamContent)' app/src/main/java/com/m327/plus/MainActivity.kt
+          grep -q 'channelMode = true' app/src/main/java/com/m327/plus/MainActivity.kt
+          grep -q 'recentlyViewedChannels' app/src/main/java/com/m327/plus/SportsDashboard.kt
+          grep -q 'versionCode = 11' app/build.gradle.kts
+          grep -q 'versionName = "0.5.7"' app/build.gradle.kts
 
-          if [ -z "$PROJECT" ]; then
-            echo "ERROR: No se encontró settings.gradle.kts."
-            exit 1
-          fi
-
-          for FILE in build.gradle.kts gradle.properties app/build.gradle.kts; do
-            if [ ! -f "$PROJECT/$FILE" ]; then
-              echo "ERROR: Falta $FILE"
-              exit 1
-            fi
-          done
-
-          echo "project_dir=$PROJECT" >> "$GITHUB_OUTPUT"
-
-          echo "Proyecto localizado: $PROJECT"
-
-      # 3. Configurar Java
       - name: Configurar Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      # 4. Configurar Android SDK
-      # Importante: v4 evita solicitar el paquete obsoleto tools.
       - name: Configurar Android SDK
         uses: android-actions/setup-android@v4
         with:
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+          packages: |
+            platform-tools
+            platforms;android-35
+            build-tools;35.0.0
 
-      # 5. Verificar Android SDK
-      - name: Verificar componentes Android
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          echo "ANDROID_HOME=$ANDROID_HOME"
-
-          sdkmanager --list_installed
-
-          test -d "$ANDROID_HOME/platforms/android-35"
-          test -d "$ANDROID_HOME/build-tools/35.0.0"
-
-          echo "Android SDK preparado correctamente."
-
-      # 6. Configurar Gradle
-      - name: Configurar Gradle
+      - name: Configurar Gradle 8.13
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
 
-      # 7. Verificar proyecto
-      - name: Verificar estructura del proyecto
-        working-directory: ${{ steps.project.outputs.project_dir }}
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          test -f settings.gradle.kts
-          test -f build.gradle.kts
-          test -f app/build.gradle.kts
-
-          java -version
-          gradle --version
-
-          echo "Estructura del proyecto verificada."
-
-      # 8. Compilar aplicación
       - name: Compilar APK Debug
-        working-directory: ${{ steps.project.outputs.project_dir }}
+        shell: bash
+        run: gradle --no-daemon --stacktrace clean :app:assembleDebug
+
+      - name: Verificar APK y generar comprobantes
         shell: bash
         run: |
           set -euo pipefail
-
-          gradle --no-daemon --stacktrace clean assembleDebug
-
-      # 9. Verificar APK
-      - name: Verificar APK generada
-        id: verify
-        working-directory: ${{ steps.project.outputs.project_dir }}
-        shell: bash
-        run: |
-          set -euo pipefail
-
           APK="app/build/outputs/apk/debug/app-debug.apk"
-
-          if [ ! -s "$APK" ]; then
-            echo "ERROR: No se generó la APK."
-            exit 1
-          fi
-
-          OUT="$GITHUB_WORKSPACE/output"
-
-          mkdir -p "$OUT"
-
-          cp "$APK" "$OUT/M327-PLUS-ITER15-debug.apk"
-
-          FINAL_APK="$OUT/M327-PLUS-ITER15-debug.apk"
-
-          # Comprobar integridad ZIP
-          unzip -t "$FINAL_APK"
-
-          # Comprobar DEX
-          unzip -l "$FINAL_APK" | grep -q 'classes.dex'
-
-          # Verificar firma APK
-          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-
-          "$APKSIGNER" verify --verbose "$FINAL_APK"
-
-          # Extraer información de aplicación
-          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
-
-          "$AAPT" dump badging "$FINAL_APK" \
-            > "$OUT/APK-INFO.txt"
-
-          # Calcular SHA256
-          sha256sum "$FINAL_APK" > "$OUT/SHA256.txt"
-
-          echo "APK generada y verificada correctamente."
-
-          ls -lh "$OUT"
-
-      # 10. Generar informe
-      - name: Generar información de compilación
-        if: always()
-        shell: bash
-        run: |
+          test -s "$APK"
+          unzip -p "$APK" classes.dex > /tmp/classes.dex
+          strings /tmp/classes.dex > /tmp/dex-strings.txt
+          grep -q 'M327PLUS_ITER16_LIVE_DIRECT_PLAY_20261129' /tmp/dex-strings.txt
           mkdir -p output
-
+          cp "$APK" output/M327-PLUS-0.5.7-ITERACION-16-debug.apk
+          sha256sum output/M327-PLUS-0.5.7-ITERACION-16-debug.apk > output/SHA256.txt
           {
             echo "Proyecto: M327 PLUS"
-            echo "Iteración: 15 MULTIDNS"
-            echo "Versión de compilación: 0.5.6"
-            echo "VersionCode esperado: 10"
-            echo "Rama: $GITHUB_REF_NAME"
-            echo "Commit: $GITHUB_SHA"
-            echo "Ejecución: $GITHUB_RUN_ID"
-            echo "Fecha UTC: $(date -u)"
-            echo "Estado: ${{ job.status }}"
+            echo "Versión: 0.5.7"
+            echo "VersionCode: 11"
+            echo "Iteración: 16"
+            echo "Commit: ${GITHUB_SHA}"
+            echo "Rama: ${GITHUB_REF_NAME}"
           } > output/BUILD-INFO.txt
+          ls -lh output
 
-      # 11. Publicar APK
       - name: Publicar APK y comprobantes
-        if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: M327-PLUS-ITER15-MULTIDNS-APK
-          path: |
-            output/M327-PLUS-ITER15-debug.apk
-            output/SHA256.txt
-            output/APK-INFO.txt
-            output/BUILD-INFO.txt
+          name: M327-PLUS-ITER16-0.5.7-${{ github.sha }}
+          path: output/*
           if-no-files-found: error
           retention-days: 14

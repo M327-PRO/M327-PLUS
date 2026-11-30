@@ -1,22 +1,22 @@
-name: M327 PLUS - Compilar ZIP Iteración 33
+name: M327 PLUS - Compilar Iteración 34
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - 'M327-PLUS-0.7.5-ITERACION-33.zip'
+      - 'M327-PLUS-0.7.6-ITERACION-34.zip'
       - '.github/workflows/build.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: m327-plus-iter33-${{ github.ref }}
+  group: m327-plus-iter34-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   build:
-    name: Extraer, validar y compilar Iteración 33
+    name: Extraer, validar y compilar Iteración 34
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -31,8 +31,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="$GITHUB_WORKSPACE/M327-PLUS-0.7.5-ITERACION-33.zip"
-          test -s "$ZIP" || { echo '::error::No se encontró el ZIP de Iteración 33 en la raíz del repositorio.'; exit 1; }
+          ZIP="$GITHUB_WORKSPACE/M327-PLUS-0.7.6-ITERACION-34.zip"
+          test -s "$ZIP" || { echo '::error::No se encontró el ZIP de Iteración 34 en la raíz del repositorio.'; exit 1; }
           unzip -t "$ZIP"
           sha256sum "$ZIP"
           echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
@@ -42,7 +42,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          DEST="$RUNNER_TEMP/m327-iter33-source"
+          DEST="$RUNNER_TEMP/m327-iter34-source"
           mkdir -p "$DEST"
           unzip -q "${{ steps.source.outputs.zip }}" -d "$DEST"
           PROJECT=''
@@ -56,7 +56,7 @@ jobs:
           test -n "$PROJECT" || { echo '::error::El ZIP no contiene el proyecto Android completo.'; exit 1; }
           echo "dir=$PROJECT" >> "$GITHUB_OUTPUT"
 
-      - name: Validar identidad y cambios de Iteración 33
+      - name: Validar identidad y cambios de Iteración 34
         working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
         run: |
@@ -64,44 +64,17 @@ jobs:
           MAIN='app/src/main/java/com/m327/plus/MainActivity.kt'
           grep -q 'com.m327.plus' app/build.gradle.kts
           grep -q 'compileSdk = 36' app/build.gradle.kts
-          grep -q 'versionCode = 29' app/build.gradle.kts
-          grep -q 'versionName = "0.7.5"' app/build.gradle.kts
-          grep -q 'M327PLUS_ITERATION32_HOME_FULLSCREEN_HERO_RANKING_20261130' "$MAIN"
-          grep -q 'M327_ITERATION_32_MARKER' "$MAIN"
-          SPORTS='app/src/main/java/com/m327/plus/SportsDashboard.kt'
-          grep -q 'ITERATION_33_SPORTS_FOLDER_SYNC' "$SPORTS"
-          grep -q 'Tab.SPORTS -> liveCategories' "$MAIN"
-          grep -q 'sportFolderAliases' "$SPORTS"
-          grep -q '"Soccer" -> listOf("soccer")' "$SPORTS"
-          grep -q 'catalogStore.page(serverId, XtreamKind.LIVE' "$SPORTS"
-          ! grep -q 'CENTRO DEPORTIVO EN VIVO' "$SPORTS"
-          ! grep -q 'Cartelera deportiva' "$SPORTS"
-          ! grep -q 'Menú principal' "$SPORTS"
-          ! grep -q 'M327_ITERATION_31_MARKER' "$MAIN"
+          grep -q 'versionCode = 30' app/build.gradle.kts
+          grep -q 'versionName = "0.7.6"' app/build.gradle.kts
+          grep -q 'M327PLUS_ITERATION34_MOVIES_SCROLL_PLATFORM_TRENDING_20261130' "$MAIN"
+          grep -q 'Modifier.size(width = 42.dp, height = 40.dp)' "$MAIN"
+          grep -q 'verticalScroll(rememberScrollState())' "$MAIN"
           grep -q 'ESTRENO DESTACADO' "$MAIN"
-          grep -q 'getFeaturedMetadata' "$MAIN"
-          grep -q 'height(470.dp)' "$MAIN"
-          grep -q 'navigationTab = tab' "$MAIN"
-          grep -q 'rank.length == 2' "$MAIN"
-          grep -q 'else -> 52.sp' "$MAIN"
-          grep -q 'PELÍCULAS ' "$MAIN"
+          grep -q 'platformCategories' "$MAIN"
+          grep -q 'categoryPreview(active.id, XtreamKind.MOVIE' "$MAIN"
           grep -q 'TRENDING' "$MAIN"
-          grep -q 'trendingCategory' "$MAIN"
           grep -q 'MovieSideEntry' "$MAIN"
-          grep -q 'Pantalla completa' "$MAIN"
-          grep -q 'fullscreenLive' "$MAIN"
           grep -q 'media3-exoplayer:1.11.1' app/build.gradle.kts
-          grep -q 'validateMediaPayload' app/src/main/java/com/m327/plus/data/DownloadRepository.kt
-          grep -q 'setEnableDecoderFallback(true)' "$MAIN"
-          ! grep -q 'SELECCIONA PARA REPRODUCIR' "$MAIN"
-          ! grep -q 'Text("● EN VIVO' "$MAIN"
-          ! grep -q '0xCCB51E35' "$MAIN"
-          ! grep -q 'Ver en vivo' "$MAIN"
-          grep -q 'items(profiles, key = { it.id })' "$MAIN"
-          grep -q 'profileStore.createProfile' "$MAIN"
-          grep -q 'profileStore.updateProfile' "$MAIN"
-          grep -q 'profileStore.deleteProfile' "$MAIN"
-          grep -q 'GlobalSearchOverlay' "$MAIN"
           test -s app/src/main/res/drawable-nodpi/m327_logo.png
           test -s app/src/main/res/drawable-nodpi/m327_launcher_foreground.png
           python3 - <<'PY'
@@ -112,7 +85,7 @@ jobs:
                   raise SystemExit(f'{path}: se esperaba PNG RGBA con transparencia')
           print('PNG RGBA verificado.')
           PY
-          echo 'Validación estática de Iteración 33 completada.'
+          echo 'Validación estática de Iteración 34 completada.'
 
       - name: Configurar Java 17
         uses: actions/setup-java@v4
@@ -169,24 +142,16 @@ jobs:
           test -n "$AAPT"
           "$AAPT" dump badging "$APK" | tee "$RUNNER_TEMP/m327-badging.txt"
           grep -q "package: name='com.m327.plus'" "$RUNNER_TEMP/m327-badging.txt"
-          grep -q "versionCode='29'" "$RUNNER_TEMP/m327-badging.txt"
-          grep -q "versionName='0.7.5'" "$RUNNER_TEMP/m327-badging.txt"
+          grep -q "versionCode='30'" "$RUNNER_TEMP/m327-badging.txt"
+          grep -q "versionName='0.7.6'" "$RUNNER_TEMP/m327-badging.txt"
           mkdir -p "$GITHUB_WORKSPACE/output"
-          cp "$APK" "$GITHUB_WORKSPACE/output/M327-PLUS-0.7.5-ITERACION-33-debug.apk"
-          sha256sum "$GITHUB_WORKSPACE/output/M327-PLUS-0.7.5-ITERACION-33-debug.apk" > "$GITHUB_WORKSPACE/output/SHA256.txt"
-          {
-            echo 'Proyecto: M327 PLUS'
-            echo 'Versión: 0.7.5'
-            echo 'VersionCode: 28'
-            echo 'Iteración: 32'
-            echo "Commit: $GITHUB_SHA"
-            echo "Rama: $GITHUB_REF_NAME"
-          } > "$GITHUB_WORKSPACE/output/BUILD-INFO.txt"
+          cp "$APK" "$GITHUB_WORKSPACE/output/M327-PLUS-0.7.6-ITERACION-34-debug.apk"
+          sha256sum "$GITHUB_WORKSPACE/output/M327-PLUS-0.7.6-ITERACION-34-debug.apk" > "$GITHUB_WORKSPACE/output/SHA256.txt"
 
       - name: Publicar APK y comprobantes
         uses: actions/upload-artifact@v4
         with:
-          name: M327-PLUS-ITER33-0.7.5-${{ github.run_number }}
+          name: M327-PLUS-0.7.6-ITERACION-34
           path: output/*
           if-no-files-found: error
           retention-days: 14

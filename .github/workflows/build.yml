@@ -1,22 +1,22 @@
-name: M327 PLUS - Compilar ZIP Iteración 28
+name: M327 PLUS - Compilar ZIP Iteración 29
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - 'M327-PLUS-0.7.0-ITERACION-28.zip'
+      - 'M327-PLUS-0.7.1-ITERACION-29.zip'
       - '.github/workflows/build.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: m327-plus-iter28-zip-${{ github.ref }}
+  group: m327-plus-iter29-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   build:
-    name: Extraer, validar y compilar Iteración 28
+    name: Extraer, validar y compilar Iteración 29
     runs-on: ubuntu-latest
     timeout-minutes: 55
     steps:
@@ -31,8 +31,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="$GITHUB_WORKSPACE/M327-PLUS-0.7.0-ITERACION-28.zip"
-          test -s "$ZIP" || { echo '::error::No se encontró el ZIP requerido en la raíz del repositorio.'; exit 1; }
+          ZIP="$GITHUB_WORKSPACE/M327-PLUS-0.7.1-ITERACION-29.zip"
+          test -s "$ZIP" || { echo '::error::No se encontró el ZIP de Iteración 29 en la raíz del repositorio.'; exit 1; }
           unzip -t "$ZIP"
           sha256sum "$ZIP"
           echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
@@ -42,7 +42,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          DEST="$RUNNER_TEMP/m327-iter28-source"
+          DEST="$RUNNER_TEMP/m327-iter29-source"
           mkdir -p "$DEST"
           unzip -q "${{ steps.source.outputs.zip }}" -d "$DEST"
           PROJECT=''
@@ -53,80 +53,47 @@ jobs:
               break
             fi
           done < <(find "$DEST" -type f \( -name settings.gradle.kts -o -name settings.gradle \) | sort)
-          test -n "$PROJECT" || { echo '::error::El ZIP no contiene la estructura Android completa.'; find "$DEST" -maxdepth 6 -type f | head -120; exit 1; }
+          test -n "$PROJECT" || { echo '::error::El ZIP no contiene el proyecto Android completo.'; exit 1; }
           echo "dir=$PROJECT" >> "$GITHUB_OUTPUT"
-          echo "Proyecto localizado: $PROJECT"
 
-      - name: Ajustar compileSdk requerido por Media3 1.11.1
-        working-directory: ${{ steps.project.outputs.dir }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 - <<'PYCODE'
-          from pathlib import Path
-          p = Path('app/build.gradle.kts')
-          s = p.read_text()
-          if 'compileSdk = 35' in s:
-              s = s.replace('compileSdk = 35', 'compileSdk = 36', 1)
-          if 'compileSdk = 36' not in s:
-              raise SystemExit('No se pudo establecer compileSdk = 36')
-          p.write_text(s)
-          print('compileSdk actualizado a 36; targetSdk y minSdk se conservan.')
-          PYCODE
-
-      - name: Validar identidad, cambios y criterios de Iteración 28
+      - name: Validar identidad y cambios de Iteración 29
         working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
         run: |
           set -euo pipefail
           MAIN='app/src/main/java/com/m327/plus/MainActivity.kt'
           grep -q 'com.m327.plus' app/build.gradle.kts
-          grep -q 'versionCode = 24' app/build.gradle.kts
-          grep -q 'versionName = "0.7.0"' app/build.gradle.kts
-          grep -q 'M327PLUS_ITERATION28_PROFILE_DESIGN_AND_CI_FIX_20261130' "$MAIN"
-          # Motor multimedia, reproducción offline y validación de payloads.
-          grep -q 'onPlayDownloaded' "$MAIN"
-          grep -q 'Reproducir sin conexión' "$MAIN"
-          grep -q 'validateMediaPayload' app/src/main/java/com/m327/plus/data/DownloadRepository.kt
+          grep -q 'compileSdk = 36' app/build.gradle.kts
+          grep -q 'versionCode = 25' app/build.gradle.kts
+          grep -q 'versionName = "0.7.1"' app/build.gradle.kts
+          grep -q 'M327PLUS_ITERATION29_FIXED_HEADER_LIVE_FULLSCREEN_RANKING_20261130' "$MAIN"
+          grep -q 'padding(top = 68.dp)' "$MAIN"
+          grep -q 'size(width = 50.dp, height = 48.dp)' "$MAIN"
+          grep -q 'Modifier.width(158.dp).height(198.dp)' "$MAIN"
+          grep -q 'Pantalla completa' "$MAIN"
+          grep -q 'fullscreenLive' "$MAIN"
+          grep -q 'useController = true' "$MAIN"
+          ! grep -q 'SELECCIONA PARA REPRODUCIR' "$MAIN"
+          ! grep -q 'Ver en vivo' "$MAIN"
+          grep -q 'items(profiles, key = { it.id })' "$MAIN"
+          grep -q 'profileStore.createProfile' "$MAIN"
+          grep -q 'profileStore.updateProfile' "$MAIN"
+          grep -q 'profileStore.deleteProfile' "$MAIN"
+          grep -q 'GlobalSearchOverlay' "$MAIN"
           grep -q 'setEnableDecoderFallback(true)' "$MAIN"
           grep -q 'media3-exoplayer:1.11.1' app/build.gradle.kts
-          # Búsqueda global y secciones del inicio.
-          grep -q 'GlobalSearchOverlay' "$MAIN"
-          grep -q 'CANALES' "$MAIN"
-          grep -q 'PELÍCULAS' "$MAIN"
-          grep -q 'SERIES' "$MAIN"
-          grep -q 'expandedSearch' "$MAIN"
-          # TV en vivo, lista izquierda y reproductor amplio a la derecha.
-          grep -q 'InlineLivePlayer' "$MAIN"
-          grep -q 'weight(if (kind == XtreamKind.LIVE) .36f else .25f)' "$MAIN"
-          grep -q 'weight(if (kind == XtreamKind.LIVE) .64f else .75f)' "$MAIN"
-          # Categorías reales del servidor para canales más vistos y logos sin descripción.
-          grep -q 'mostViewedLive' "$MAIN"
-          grep -q 'mostViewedIds' "$MAIN"
-          # Rankings laterales con brillo violeta; evita el valor que causó el falso fallo anterior.
-          grep -q 'blurRadius = 25f' "$MAIN"
-          grep -q 'blurRadius = 10f' "$MAIN"
-          # Diseño y flujo de perfiles; los perfiles vacíos deben poder crear el primero.
-          grep -q '¿QUIÉN ESTÁ VIENDO?' "$MAIN"
-          grep -q 'Selecciona tu perfil para una experiencia personalizada' "$MAIN"
-          grep -q '¿QUÉ GUARDA CADA PERFIL?' "$MAIN"
-          grep -q 'BENEFICIOS DE USAR PERFILES' "$MAIN"
-          grep -q 'CREAR PRIMER PERFIL' "$MAIN"
-          grep -q 'profiles_corrupt_backup' app/src/main/java/com/m327/plus/data/ProfileStore.kt
-          grep -q 'updateProfile' app/src/main/java/com/m327/plus/data/ProfileStore.kt
-          # Logo PNG transparente y launcher.
+          grep -q 'validateMediaPayload' app/src/main/java/com/m327/plus/data/DownloadRepository.kt
           test -s app/src/main/res/drawable-nodpi/m327_logo.png
           test -s app/src/main/res/drawable-nodpi/m327_launcher_foreground.png
           python3 - <<'PY'
-          import struct
           for path in ('app/src/main/res/drawable-nodpi/m327_logo.png', 'app/src/main/res/drawable-nodpi/m327_launcher_foreground.png'):
               with open(path, 'rb') as f:
                   header = f.read(29)
               if header[:8] != b'\x89PNG\r\n\x1a\n' or header[25] != 6:
-                  raise SystemExit(f'{path}: se esperaba PNG RGBA con canal alpha')
-          print('Canal alpha PNG verificado.')
+                  raise SystemExit(f'{path}: se esperaba PNG RGBA con transparencia')
+          print('PNG RGBA verificado.')
           PY
-          echo 'Identidad, versión y cambios fuente verificados.'
+          echo 'Validación estática de Iteración 29 completada.'
 
       - name: Configurar Java 17
         uses: actions/setup-java@v4
@@ -166,7 +133,7 @@ jobs:
           for attempt in 1 2 3; do
             if gradle --no-daemon --max-workers=2 --stacktrace clean :app:assembleDebug; then exit 0; fi
             if [[ "$attempt" -eq 3 ]]; then echo '::error::Gradle falló después de 3 intentos.'; exit 1; fi
-            echo "Falló el intento $attempt; posible error temporal de Maven. Reintentando..."
+            echo "Falló el intento $attempt; reintentando por si fue un error temporal de Maven."
             sleep $((attempt * 25))
           done
 
@@ -176,23 +143,23 @@ jobs:
         run: |
           set -euo pipefail
           APK='app/build/outputs/apk/debug/app-debug.apk'
-          test -s "$APK" || { echo '::error::No se generó app-debug.apk'; find app/build/outputs -type f || true; exit 1; }
+          test -s "$APK" || { echo '::error::No se generó app-debug.apk'; exit 1; }
           unzip -t "$APK"
           unzip -l "$APK" | grep -q 'classes.dex'
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)"
           test -n "$AAPT"
           "$AAPT" dump badging "$APK" | tee "$RUNNER_TEMP/m327-badging.txt"
           grep -q "package: name='com.m327.plus'" "$RUNNER_TEMP/m327-badging.txt"
-          grep -q "versionCode='24'" "$RUNNER_TEMP/m327-badging.txt"
-          grep -q "versionName='0.7.0'" "$RUNNER_TEMP/m327-badging.txt"
+          grep -q "versionCode='25'" "$RUNNER_TEMP/m327-badging.txt"
+          grep -q "versionName='0.7.1'" "$RUNNER_TEMP/m327-badging.txt"
           mkdir -p "$GITHUB_WORKSPACE/output"
-          cp "$APK" "$GITHUB_WORKSPACE/output/M327-PLUS-0.7.0-ITERACION-28-debug.apk"
-          sha256sum "$GITHUB_WORKSPACE/output/M327-PLUS-0.7.0-ITERACION-28-debug.apk" > "$GITHUB_WORKSPACE/output/SHA256.txt"
+          cp "$APK" "$GITHUB_WORKSPACE/output/M327-PLUS-0.7.1-ITERACION-29-debug.apk"
+          sha256sum "$GITHUB_WORKSPACE/output/M327-PLUS-0.7.1-ITERACION-29-debug.apk" > "$GITHUB_WORKSPACE/output/SHA256.txt"
           {
             echo 'Proyecto: M327 PLUS'
-            echo 'Versión: 0.7.0'
-            echo 'VersionCode: 24'
-            echo 'Iteración: 28'
+            echo 'Versión: 0.7.1'
+            echo 'VersionCode: 25'
+            echo 'Iteración: 29'
             echo "Commit: $GITHUB_SHA"
             echo "Rama: $GITHUB_REF_NAME"
           } > "$GITHUB_WORKSPACE/output/BUILD-INFO.txt"
@@ -200,7 +167,7 @@ jobs:
       - name: Publicar APK y comprobantes
         uses: actions/upload-artifact@v4
         with:
-          name: M327-PLUS-ITER28-0.7.0-${{ github.run_number }}
+          name: M327-PLUS-ITER29-0.7.1-${{ github.run_number }}
           path: output/*
           if-no-files-found: error
           retention-days: 14

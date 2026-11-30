@@ -1,22 +1,22 @@
-name: M327 PLUS - Compilar Iteración 36
+name: M327 PLUS - Inicio Iteración 37
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - 'M327-PLUS-0.7.8-ITERACION-36.zip'
+      - 'M327-PLUS-0.7.9-ITERACION-37.zip'
       - '.github/workflows/build.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: m327-plus-iter36-${{ github.ref }}
+  group: m327-plus-iter37-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   build:
-    name: Validar perfiles y compilar Iteración 36
+    name: Validar Inicio y compilar APK
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -31,8 +31,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="$GITHUB_WORKSPACE/M327-PLUS-0.7.8-ITERACION-36.zip"
-          test -s "$ZIP" || { echo '::error::No se encontró el ZIP de Iteración 36 en la raíz del repositorio.'; exit 1; }
+          ZIP="$GITHUB_WORKSPACE/M327-PLUS-0.7.9-ITERACION-37.zip"
+          test -s "$ZIP" || { echo '::error::No se encontró el ZIP de Iteración 37 en la raíz del repositorio.'; exit 1; }
           unzip -t "$ZIP"
           sha256sum "$ZIP"
           echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
@@ -42,7 +42,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          DEST="$RUNNER_TEMP/m327-iter36-source"
+          DEST="$RUNNER_TEMP/m327-iter37-source"
           mkdir -p "$DEST"
           unzip -q "${{ steps.source.outputs.zip }}" -d "$DEST"
           PROJECT=''
@@ -56,46 +56,34 @@ jobs:
           test -n "$PROJECT" || { echo '::error::El ZIP no contiene el proyecto Android completo.'; exit 1; }
           echo "dir=$PROJECT" >> "$GITHUB_OUTPUT"
 
-      - name: Validar diseño, perfiles y recursos
+      - name: Validar cambios reales de Inicio y recursos
         working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
         run: |
           set -euo pipefail
           MAIN='app/src/main/java/com/m327/plus/MainActivity.kt'
-          STORE='app/src/main/java/com/m327/plus/data/ProfileStore.kt'
-          grep -q 'com.m327.plus' app/build.gradle.kts
-          grep -q 'compileSdk = 36' app/build.gradle.kts
-          grep -q 'versionCode = 32' app/build.gradle.kts
-          grep -q 'versionName = "0.7.8"' app/build.gradle.kts
-          grep -q 'M327PLUS_ITERATION36_PROFILE_SELECTOR_DESIGN_DYNAMIC_MANAGEMENT_20261130' "$MAIN"
-          grep -q 'selectedProfileId = created.id' "$MAIN"
-          grep -q 'LazyRow(' "$MAIN"
-          grep -q 'add-profile-card' "$MAIN"
-          grep -q 'Gestionar perfiles' "$MAIN"
-          grep -q 'Control parental' "$MAIN"
-          grep -q 'modifier = Modifier.size(58.dp)' "$MAIN"
-          grep -q 'heightIn(max = 94.dp)' "$MAIN"
-          grep -q '@Synchronized' "$STORE"
-          grep -q 'check(saveProfiles(updated))' "$STORE"
-          grep -q 'no se pudo verificar después de guardarlo' "$STORE"
+          grep -q 'versionCode = 33' app/build.gradle.kts
+          grep -q 'versionName = "0.7.9"' app/build.gradle.kts
+          grep -q 'M327PLUS_ITERATION37_HOME_HERO_EDGE_NAV_BELOW_TOP10_NEON_20261130' "$MAIN"
+          grep -q 'Navegación principal debajo del banner' "$MAIN"
+          grep -q 'background(Brush.horizontalGradient' "$MAIN"
+          grep -q 'Top 10 películas' "$MAIN"
+          grep -q 'rank >= 100 -> 34.sp; rank >= 10 -> 48.sp' "$MAIN"
+          grep -q 'rank.length == 1 -> 100.sp' "$MAIN"
+          grep -q 'rank.length == 2 -> 64.sp' "$MAIN"
+          grep -q 'rank.length == 3' "$MAIN" || grep -q 'else -> 42.sp' "$MAIN"
+          grep -q 'rank.length == 2 -> 193.dp' "$MAIN"
+          grep -q 'else -> 192.dp' "$MAIN"
+          grep -q 'Text("Inicio"' "$MAIN"
           test -s app/src/main/res/drawable-nodpi/m327_logo.png
-          test -s app/src/main/res/drawable-nodpi/profile_avatar_adult.png
-          test -s app/src/main/res/drawable-nodpi/profile_avatar_family.png
-          test -s app/src/main/res/drawable-nodpi/profile_avatar_kids.png
           python3 - <<'PY'
           from pathlib import Path
-          for path in (
-              'app/src/main/res/drawable-nodpi/m327_logo.png',
-              'app/src/main/res/drawable-nodpi/profile_avatar_adult.png',
-              'app/src/main/res/drawable-nodpi/profile_avatar_family.png',
-              'app/src/main/res/drawable-nodpi/profile_avatar_kids.png',
-          ):
-              data = Path(path).read_bytes()
-              if data[:8] != b'\x89PNG\r\n\x1a\n':
-                  raise SystemExit(f'{path}: PNG inválido')
-          print('Recursos PNG verificados.')
+          p = Path('app/src/main/res/drawable-nodpi/m327_logo.png')
+          if p.read_bytes()[:8] != b'\x89PNG\r\n\x1a\n':
+              raise SystemExit('Logo PNG inválido')
+          print('Logo PNG válido.')
           PY
-          echo 'Validación estática de Iteración 36 completada.'
+          echo 'Validación estática de Iteración 37 completada.'
 
       - name: Configurar Java 17
         uses: actions/setup-java@v4
@@ -152,16 +140,16 @@ jobs:
           test -n "$AAPT"
           "$AAPT" dump badging "$APK" | tee "$RUNNER_TEMP/m327-badging.txt"
           grep -q "package: name='com.m327.plus'" "$RUNNER_TEMP/m327-badging.txt"
-          grep -q "versionCode='32'" "$RUNNER_TEMP/m327-badging.txt"
-          grep -q "versionName='0.7.8'" "$RUNNER_TEMP/m327-badging.txt"
+          grep -q "versionCode='33'" "$RUNNER_TEMP/m327-badging.txt"
+          grep -q "versionName='0.7.9'" "$RUNNER_TEMP/m327-badging.txt"
           mkdir -p "$GITHUB_WORKSPACE/output"
-          cp "$APK" "$GITHUB_WORKSPACE/output/M327-PLUS-0.7.8-ITERACION-36-debug.apk"
-          sha256sum "$GITHUB_WORKSPACE/output/M327-PLUS-0.7.8-ITERACION-36-debug.apk" > "$GITHUB_WORKSPACE/output/SHA256.txt"
+          cp "$APK" "$GITHUB_WORKSPACE/output/M327-PLUS-0.7.9-ITERACION-37-debug.apk"
+          sha256sum "$GITHUB_WORKSPACE/output/M327-PLUS-0.7.9-ITERACION-37-debug.apk" > "$GITHUB_WORKSPACE/output/SHA256.txt"
 
       - name: Publicar APK y comprobantes
         uses: actions/upload-artifact@v4
         with:
-          name: M327-PLUS-0.7.8-ITERACION-36
+          name: M327-PLUS-0.7.9-ITERACION-37
           path: output/*
           if-no-files-found: error
           retention-days: 14

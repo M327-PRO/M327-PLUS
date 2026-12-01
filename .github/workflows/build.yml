@@ -1,17 +1,17 @@
-name: M327 PLUS - Iteración 53 Sports Hub
+name: M327 PLUS - Iteración 54 Sports Diseño Maestro
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - 'M327-PLUS-0.9.5-ITERACION-53-SPORTS-HUB-AGENDA-FAVORITOS.zip'
-      - '.github/workflows/build.yml'
+      - 'M327-PLUS-0.9.6-ITERACION-54-SPORTS-DISENO-MAESTRO.zip'
+      - '.github/workflows/build-iteracion-54-sports.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: m327-plus-iter53-${{ github.ref }}
+  group: m327-plus-iter54-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -27,35 +27,34 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="$GITHUB_WORKSPACE/M327-PLUS-0.9.5-ITERACION-53-SPORTS-HUB-AGENDA-FAVORITOS.zip"
-          if [[ ! -s "$ZIP" ]]; then
-            echo "::error::No se encontró $ZIP. Archivos ZIP disponibles:"
-            find "$GITHUB_WORKSPACE" -maxdepth 2 -type f -iname '*.zip' -print
-            exit 1
-          fi
+          ZIP="$GITHUB_WORKSPACE/M327-PLUS-0.9.6-ITERACION-54-SPORTS-DISENO-MAESTRO.zip"
+          test -s "$ZIP"
           unzip -t "$ZIP"
-          DEST="$RUNNER_TEMP/m327-iter53"
+          DEST="$RUNNER_TEMP/m327-iter54"
           mkdir -p "$DEST"
           unzip -q "$ZIP" -d "$DEST"
           PROJECT="$(find "$DEST" -type f -name settings.gradle.kts -printf '%h\n' | while read d; do
-            if [[ -s "$d/app/build.gradle.kts" && -s "$d/app/src/main/java/com/m327/plus/MainActivity.kt" ]]; then echo "$d"; break; fi
+            if [[ -s "$d/app/build.gradle.kts" && -s "$d/app/src/main/java/com/m327/plus/SportsDashboard.kt" ]]; then echo "$d"; break; fi
           done)"
           test -n "$PROJECT"
           echo "dir=$PROJECT" >> "$GITHUB_OUTPUT"
 
-      - name: Validar versión y módulos Sports
+      - name: Validar diseño Sports y funciones
         working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
         run: |
           set -euo pipefail
-          grep -q 'versionCode = 49' app/build.gradle.kts
-          grep -q 'versionName = "0.9.5"' app/build.gradle.kts
-          grep -q 'ITERATION_53_SPORTS_HUB_AGENDA_FAVORITES' app/src/main/java/com/m327/plus/SportsDashboard.kt
+          grep -q 'versionCode = 50' app/build.gradle.kts
+          grep -q 'versionName = "0.9.6"' app/build.gradle.kts
+          grep -q 'ITERATION_54_SPORTS_MASTER_DESIGN' app/src/main/java/com/m327/plus/SportsDashboard.kt
+          grep -q 'PRÓXIMO EVENTO' app/src/main/java/com/m327/plus/SportsDashboard.kt
+          grep -q 'EN VIVO' app/src/main/java/com/m327/plus/SportsDashboard.kt
+          grep -q 'FINALIZADO' app/src/main/java/com/m327/plus/SportsDashboard.kt
+          grep -q 'Recordarme' app/src/main/java/com/m327/plus/SportsDashboard.kt
           grep -q 'MI AGENDA DEPORTIVA' app/src/main/java/com/m327/plus/SportsDashboard.kt
           grep -q 'CANALES FAVORITOS' app/src/main/java/com/m327/plus/SportsDashboard.kt
-          grep -q 'Recordarme' app/src/main/java/com/m327/plus/SportsDashboard.kt
           grep -q 'SportsReminderReceiver' app/src/main/AndroidManifest.xml
-          echo "Validación estática completada."
+          echo 'Validación estática completada.'
 
       - name: Configurar Java 17
         uses: actions/setup-java@v4
@@ -97,15 +96,15 @@ jobs:
           test -s "$APK"
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)"
           "$AAPT" dump badging "$APK" | tee "$RUNNER_TEMP/badging.txt"
-          grep -q "versionCode='49'" "$RUNNER_TEMP/badging.txt"
-          grep -q "versionName='0.9.5'" "$RUNNER_TEMP/badging.txt"
+          grep -q "versionCode='50'" "$RUNNER_TEMP/badging.txt"
+          grep -q "versionName='0.9.6'" "$RUNNER_TEMP/badging.txt"
           mkdir -p "$GITHUB_WORKSPACE/output"
-          cp "$APK" "$GITHUB_WORKSPACE/output/M327-PLUS-0.9.5-ITERACION-53-debug.apk"
-          sha256sum "$GITHUB_WORKSPACE/output/M327-PLUS-0.9.5-ITERACION-53-debug.apk" > "$GITHUB_WORKSPACE/output/SHA256.txt"
+          cp "$APK" "$GITHUB_WORKSPACE/output/M327-PLUS-0.9.6-ITERACION-54-debug.apk"
+          sha256sum "$GITHUB_WORKSPACE/output/M327-PLUS-0.9.6-ITERACION-54-debug.apk" > "$GITHUB_WORKSPACE/output/SHA256.txt"
 
       - name: Publicar APK
         uses: actions/upload-artifact@v4
         with:
-          name: M327-PLUS-0.9.5-ITERACION-53-debug
+          name: M327-PLUS-0.9.6-ITERACION-54-debug
           path: output/*
           if-no-files-found: error

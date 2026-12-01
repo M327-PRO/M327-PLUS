@@ -1,17 +1,17 @@
-name: M327 PLUS - Iteración 56 Sports Categorías del Panel
+name: M327 PLUS - Iteración 58 Sports Rediseño de Tarjetas
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - 'M327-PLUS-0.9.8-ITERACION-56-SPORTS-CATEGORIAS-PANEL.zip'
+      - 'M327-PLUS-0.9.10-ITERACION-58-SPORTS-TARJETAS-REDISENO.zip'
       - '.github/workflows/build.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: m327-plus-iter56-${{ github.ref }}
+  group: m327-plus-iter58-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -27,10 +27,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="$GITHUB_WORKSPACE/M327-PLUS-0.9.8-ITERACION-56-SPORTS-CATEGORIAS-PANEL.zip"
+          ZIP="$GITHUB_WORKSPACE/M327-PLUS-0.9.10-ITERACION-58-SPORTS-TARJETAS-REDISENO.zip"
           test -s "$ZIP"
           unzip -t "$ZIP"
-          DEST="$RUNNER_TEMP/m327-iter56"
+          DEST="$RUNNER_TEMP/m327-iter58"
           mkdir -p "$DEST"
           unzip -q "$ZIP" -d "$DEST"
           PROJECT="$(find "$DEST" -type f -name settings.gradle.kts -printf '%h\n' | while read d; do
@@ -41,23 +41,21 @@ jobs:
           test -n "$PROJECT"
           echo "dir=$PROJECT" >> "$GITHUB_OUTPUT"
 
-      - name: Validar versión y tarjetas compactas
+      - name: Validar diseño de tarjetas
         working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
         run: |
           set -euo pipefail
-          grep -Fq 'versionCode = 52' app/build.gradle.kts
-          grep -Fq 'versionName = "0.9.8"' app/build.gradle.kts
-          grep -Fq 'ITERATION_56_SPORTS_PANEL_CATEGORIES_RECENT_UPCOMING_BACK' app/src/main/java/com/m327/plus/SportsDashboard.kt
-          grep -Fq 'Eventos Varios' app/src/main/java/com/m327/plus/SportsDashboard.kt
-          grep -Fq 'Automovilismo' app/src/main/java/com/m327/plus/SportsDashboard.kt
-          grep -Fq 'DEPORTES MÉXICO' app/src/main/java/com/m327/plus/SportsDashboard.kt
-          grep -Fq 'DEPORTES LATINO' app/src/main/java/com/m327/plus/SportsDashboard.kt
-          grep -Fq 'DEPORTES INGLES' app/src/main/java/com/m327/plus/SportsDashboard.kt
-          grep -Fq 'ADVENTURE SPORTS' app/src/main/java/com/m327/plus/SportsDashboard.kt
-          grep -Fq 'PRÓXIMOS EVENTOS' app/src/main/java/com/m327/plus/SportsDashboard.kt
-          grep -Fq 'SIN EVENTOS PROGRAMADOS' app/src/main/java/com/m327/plus/SportsDashboard.kt
-          grep -Fq 'BackHandler' app/src/main/java/com/m327/plus/SportsDashboard.kt
+          grep -Fq 'versionCode = 54' app/build.gradle.kts
+          grep -Fq 'versionName = "0.9.10"' app/build.gradle.kts
+          grep -Fq 'ITERATION_58_SPORTS_CARD_REDESIGN_THREE_EQUAL_ACTIONS' app/src/main/java/com/m327/plus/SportsDashboard.kt
+          grep -Fq 'Mi agenda' app/src/main/java/com/m327/plus/SportsDashboard.kt
+          grep -Fq 'Favorito' app/src/main/java/com/m327/plus/SportsDashboard.kt
+          grep -Fq 'RECORDARME' app/src/main/java/com/m327/plus/SportsDashboard.kt
+          if grep -Fq 'event.channel.name.takeIf' app/src/main/java/com/m327/plus/SportsDashboard.kt; then
+            echo 'La línea secundaria del canal no fue eliminada.' >&2
+            exit 1
+          fi
           echo 'Validación estática completada.'
 
       - name: Configurar Java 17
@@ -99,15 +97,15 @@ jobs:
           test -s "$APK"
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)"
           "$AAPT" dump badging "$APK" | tee "$RUNNER_TEMP/badging.txt"
-          grep -Fq "versionCode='52'" "$RUNNER_TEMP/badging.txt"
-          grep -Fq "versionName='0.9.8'" "$RUNNER_TEMP/badging.txt"
+          grep -Fq "versionCode='54'" "$RUNNER_TEMP/badging.txt"
+          grep -Fq "versionName='0.9.10'" "$RUNNER_TEMP/badging.txt"
           mkdir -p "$GITHUB_WORKSPACE/output"
-          cp "$APK" "$GITHUB_WORKSPACE/output/M327-PLUS-0.9.8-ITERACION-56-debug.apk"
-          sha256sum "$GITHUB_WORKSPACE/output/M327-PLUS-0.9.8-ITERACION-56-debug.apk" > "$GITHUB_WORKSPACE/output/SHA256.txt"
+          cp "$APK" "$GITHUB_WORKSPACE/output/M327-PLUS-0.9.10-ITERACION-58-debug.apk"
+          sha256sum "$GITHUB_WORKSPACE/output/M327-PLUS-0.9.10-ITERACION-58-debug.apk" > "$GITHUB_WORKSPACE/output/SHA256.txt"
 
       - name: Publicar APK
         uses: actions/upload-artifact@v4
         with:
-          name: M327-PLUS-0.9.8-ITERACION-56-debug
+          name: M327-PLUS-0.9.10-ITERACION-58-debug
           path: output/*
           if-no-files-found: error

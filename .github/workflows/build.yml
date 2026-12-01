@@ -1,17 +1,17 @@
-name: M327 PLUS - Iteración 60 M327 SPORTS ENGINE
+name: M327 PLUS - Iteración 61 SPORTS ENGINE + Cuotas
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - 'M327-PLUS-0.9.12-ITERACION-60-SPORTS-ENGINE.zip'
-      - '.github/workflows/build-iteracion-60-sports-engine.yml'
+      - 'M327-PLUS-0.9.13-ITERACION-61-SPORTS-ENGINE.zip'
+      - '.github/workflows/build-iteracion-61-sports-engine.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: m327-plus-iter60-${{ github.ref }}
+  group: m327-plus-iter61-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -27,31 +27,45 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="$GITHUB_WORKSPACE/M327-PLUS-0.9.12-ITERACION-60-SPORTS-ENGINE.zip"
-          test -s "$ZIP"
+          ZIP="$GITHUB_WORKSPACE/M327-PLUS-0.9.13-ITERACION-61-SPORTS-ENGINE.zip"
+          if [[ ! -s "$ZIP" ]]; then
+            echo "No se encontró el ZIP esperado: $ZIP" >&2
+            echo "Archivos en la raíz:" >&2
+            find "$GITHUB_WORKSPACE" -maxdepth 2 -type f -printf '%P\\n' >&2 | head -80
+            exit 1
+          fi
           unzip -t "$ZIP"
-          DEST="$RUNNER_TEMP/m327-iter60"
+          DEST="$RUNNER_TEMP/m327-iter61"
           mkdir -p "$DEST"
           unzip -q "$ZIP" -d "$DEST"
-          PROJECT="$(find "$DEST" -type f -name settings.gradle.kts -printf '%h\\n' | while read d; do
-            if [[ -s "$d/app/build.gradle.kts" && -s "$d/app/src/main/java/com/m327/plus/SportsApiRepository.kt" ]]; then echo "$d"; break; fi
-          done)"
-          test -n "$PROJECT"
+          PROJECT=""
+          while IFS= read -r -d '' settings; do
+            candidate="$(dirname "$settings")"
+            if [[ -s "$candidate/app/build.gradle.kts" && -s "$candidate/app/src/main/java/com/m327/plus/SportsApiRepository.kt" ]]; then
+              PROJECT="$candidate"
+              break
+            fi
+          done < <(find "$DEST" -type f -name settings.gradle.kts -print0)
+          if [[ -z "$PROJECT" ]]; then
+            echo "No se encontró un proyecto Android válido dentro del ZIP." >&2
+            find "$DEST" -maxdepth 5 -type f | head -100 >&2
+            exit 1
+          fi
+          echo "Proyecto encontrado: $PROJECT"
           echo "dir=$PROJECT" >> "$GITHUB_OUTPUT"
 
-      - name: Validar integración API-SPORTS
+      - name: Validar SPORTS ENGINE y versión
         working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
         run: |
           set -euo pipefail
-          grep -q 'versionCode = 56' app/build.gradle.kts
-          grep -q 'versionName = "0.9.12"' app/build.gradle.kts
+          grep -q 'versionCode = 57' app/build.gradle.kts
+          grep -q 'versionName = "0.9.13"' app/build.gradle.kts
           grep -q 'x-apisports-key' app/src/main/java/com/m327/plus/SportsApiRepository.kt
           grep -q 'America/Mexico_City' app/src/main/java/com/m327/plus/SportsApiRepository.kt
-          grep -q 'M327 SPORTS ENGINE' app/src/main/java/com/m327/plus/SportsDashboard.kt
           grep -q 'interface SportsDataProvider' app/src/main/java/com/m327/plus/SportsApiRepository.kt
-          grep -q 'CACHE_TTL_LIVE_MS' app/src/main/java/com/m327/plus/SportsApiRepository.kt
-          grep -q 'SportsReminderReceiver' app/src/main/AndroidManifest.xml
+          grep -q 'DAILY_SAFE_BUDGET = 95' app/src/main/java/com/m327/plus/SportsApiRepository.kt
+          grep -q 'x-ratelimit-requests-remaining' app/src/main/java/com/m327/plus/SportsApiRepository.kt
           echo 'Validación estática completada.'
 
       - name: Configurar Java 17
@@ -94,15 +108,15 @@ jobs:
           test -s "$APK"
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)"
           "$AAPT" dump badging "$APK" | tee "$RUNNER_TEMP/badging.txt"
-          grep -q "versionCode='56'" "$RUNNER_TEMP/badging.txt"
-          grep -q "versionName='0.9.12'" "$RUNNER_TEMP/badging.txt"
+          grep -q "versionCode='57'" "$RUNNER_TEMP/badging.txt"
+          grep -q "versionName='0.9.13'" "$RUNNER_TEMP/badging.txt"
           mkdir -p "$GITHUB_WORKSPACE/output"
-          cp "$APK" "$GITHUB_WORKSPACE/output/M327-PLUS-0.9.12-ITERACION-60-debug.apk"
-          sha256sum "$GITHUB_WORKSPACE/output/M327-PLUS-0.9.12-ITERACION-60-debug.apk" > "$GITHUB_WORKSPACE/output/SHA256.txt"
+          cp "$APK" "$GITHUB_WORKSPACE/output/M327-PLUS-0.9.13-ITERACION-61-debug.apk"
+          sha256sum "$GITHUB_WORKSPACE/output/M327-PLUS-0.9.13-ITERACION-61-debug.apk" > "$GITHUB_WORKSPACE/output/SHA256.txt"
 
       - name: Publicar APK
         uses: actions/upload-artifact@v4
         with:
-          name: M327-PLUS-0.9.12-ITERACION-60-debug
+          name: M327-PLUS-0.9.13-ITERACION-61-debug
           path: output/*
           if-no-files-found: error

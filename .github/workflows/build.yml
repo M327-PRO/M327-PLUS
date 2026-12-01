@@ -1,28 +1,58 @@
-name: M327 PLUS - Compilar ZIP seleccionado
+name: M327 PLUS - Iteración 60 M327 SPORTS ENGINE
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - 'M327-PLUS-ITERACION-08-ADMIN-DESCARGAS.zip'
-      - '.github/workflows/build.yml'
+      - 'M327-PLUS-0.9.12-ITERACION-60-SPORTS-ENGINE.zip'
+      - '.github/workflows/build-iteracion-60-sports-engine.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: m327-plus-zip-build-${{ github.ref }}
-  cancel-in-progress: true
+  group: m327-plus-iter60-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build:
-    name: Extraer y compilar Iteracion 08
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-
+    timeout-minutes: 60
     steps:
-      - name: Obtener repositorio
+      - name: Descargar repositorio
         uses: actions/checkout@v4
+
+      - name: Validar ZIP y extraer proyecto
+        id: project
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP="$GITHUB_WORKSPACE/M327-PLUS-0.9.12-ITERACION-60-SPORTS-ENGINE.zip"
+          test -s "$ZIP"
+          unzip -t "$ZIP"
+          DEST="$RUNNER_TEMP/m327-iter60"
+          mkdir -p "$DEST"
+          unzip -q "$ZIP" -d "$DEST"
+          PROJECT="$(find "$DEST" -type f -name settings.gradle.kts -printf '%h\\n' | while read d; do
+            if [[ -s "$d/app/build.gradle.kts" && -s "$d/app/src/main/java/com/m327/plus/SportsApiRepository.kt" ]]; then echo "$d"; break; fi
+          done)"
+          test -n "$PROJECT"
+          echo "dir=$PROJECT" >> "$GITHUB_OUTPUT"
+
+      - name: Validar integración API-SPORTS
+        working-directory: ${{ steps.project.outputs.dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -q 'versionCode = 56' app/build.gradle.kts
+          grep -q 'versionName = "0.9.12"' app/build.gradle.kts
+          grep -q 'x-apisports-key' app/src/main/java/com/m327/plus/SportsApiRepository.kt
+          grep -q 'America/Mexico_City' app/src/main/java/com/m327/plus/SportsApiRepository.kt
+          grep -q 'M327 SPORTS ENGINE' app/src/main/java/com/m327/plus/SportsDashboard.kt
+          grep -q 'interface SportsDataProvider' app/src/main/java/com/m327/plus/SportsApiRepository.kt
+          grep -q 'CACHE_TTL_LIVE_MS' app/src/main/java/com/m327/plus/SportsApiRepository.kt
+          grep -q 'SportsReminderReceiver' app/src/main/AndroidManifest.xml
+          echo 'Validación estática completada.'
 
       - name: Configurar Java 17
         uses: actions/setup-java@v4
@@ -30,100 +60,49 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Seleccionar ZIP exacto
-        id: source
-        shell: bash
-        run: |
-          set -euo pipefail
-          ZIP="$GITHUB_WORKSPACE/M327-PLUS-ITERACION-08-ADMIN-DESCARGAS.zip"
-          test -s "$ZIP" || { echo '::error::Falta el ZIP Iteracion 08 en la raiz del repositorio'; exit 1; }
-          echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
-          sha256sum "$ZIP"
-
-      - name: Extraer y validar fuente del ZIP
-        id: project
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/m327-source"
-          unzip -q "${{ steps.source.outputs.zip }}" -d "$RUNNER_TEMP/m327-source"
-          mapfile -t SETTINGS < <(find "$RUNNER_TEMP/m327-source" -type f \( -name settings.gradle -o -name settings.gradle.kts \) | sort)
-          PROJECT=''
-          for FILE in "${SETTINGS[@]}"; do
-            DIR="$(dirname "$FILE")"
-            if { [ -f "$DIR/app/build.gradle" ] || [ -f "$DIR/app/build.gradle.kts" ]; } && [ -f "$DIR/app/src/main/AndroidManifest.xml" ]; then
-              PROJECT="$DIR"
-              break
-            fi
-          done
-          test -n "$PROJECT" || { echo '::error::El ZIP no contiene un proyecto Android completo'; find "$RUNNER_TEMP/m327-source" -maxdepth 5 -type f | head -100; exit 1; }
-          echo "dir=$PROJECT" >> "$GITHUB_OUTPUT"
-          echo "Fuente que se compilará: $PROJECT"
-          test -f "$PROJECT/app/src/main/java/com/m327/plus/MainActivity.kt"
-          grep -q 'DownloadManagerScreen' "$PROJECT/app/src/main/java/com/m327/plus/MainActivity.kt" || { echo '::error::La fuente extraída no contiene DownloadManagerScreen'; exit 1; }
-          grep -q 'DownloadManagerScreen()' "$PROJECT/app/src/main/java/com/m327/plus/MainActivity.kt" || { echo '::error::La pantalla de descargas no está conectada a la navegación'; exit 1; }
-
       - name: Configurar Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Instalar componentes Android SDK
+      - name: Instalar SDK 36
         shell: bash
         run: |
           set -euo pipefail
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           SDKMANAGER="$(find "$SDK/cmdline-tools" -type f -name sdkmanager | sort | tail -1)"
-          test -n "$SDKMANAGER" || { echo '::error::No se encontró sdkmanager'; exit 1; }
+          test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" --sdk_root="$SDK" --licenses >/dev/null || true
-          "$SDKMANAGER" --sdk_root="$SDK" --install 'platform-tools' 'platforms;android-35' 'build-tools;35.0.0'
+          "$SDKMANAGER" --sdk_root="$SDK" --install 'platform-tools' 'platforms;android-36' 'build-tools;36.0.0'
           echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
 
-      - name: Instalar Gradle 8.13
+      - name: Configurar Gradle 8.13
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
 
-      - name: Validar identidad de la fuente
+      - name: Compilar APK Debug
         working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
-        run: |
-          set -euo pipefail
-          grep -R -n 'applicationId' app/build.gradle app/build.gradle.kts 2>/dev/null || true
-          grep -R -q 'com.m327.plus' app/build.gradle app/build.gradle.kts
-          echo 'La fuente declara com.m327.plus.'
+        run: gradle --no-daemon --max-workers=2 --stacktrace clean :app:assembleDebug
 
-      - name: Compilar la fuente extraida del ZIP
-        working-directory: ${{ steps.project.outputs.dir }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          gradle --no-daemon --stacktrace clean :app:assembleDebug
-
-      - name: Verificar APK y publicar comprobantes
+      - name: Verificar APK y publicar
         working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
         run: |
           set -euo pipefail
           APK='app/build/outputs/apk/debug/app-debug.apk'
-          test -s "$APK" || { echo '::error::No se generó el APK esperado'; find app/build/outputs -type f; exit 1; }
+          test -s "$APK"
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)"
-          test -n "$AAPT"
           "$AAPT" dump badging "$APK" | tee "$RUNNER_TEMP/badging.txt"
-          grep -q "package: name='com.m327.plus'" "$RUNNER_TEMP/badging.txt" || { echo '::error::El APK no tiene applicationId com.m327.plus'; exit 1; }
+          grep -q "versionCode='56'" "$RUNNER_TEMP/badging.txt"
+          grep -q "versionName='0.9.12'" "$RUNNER_TEMP/badging.txt"
           mkdir -p "$GITHUB_WORKSPACE/output"
-          cp "$APK" "$GITHUB_WORKSPACE/output/M327-PLUS-ITERACION-08-debug.apk"
-          sha256sum "$GITHUB_WORKSPACE/output/M327-PLUS-ITERACION-08-debug.apk" > "$GITHUB_WORKSPACE/output/SHA256.txt"
-          {
-            echo "ZIP compilado: M327-PLUS-ITERACION-08-ADMIN-DESCARGAS.zip"
-            echo "Commit: $GITHUB_SHA"
-            echo "Proyecto extraido: ${{ steps.project.outputs.dir }}"
-            echo 'Comprobacion de pantalla: DownloadManagerScreen presente y conectada'
-          } > "$GITHUB_WORKSPACE/output/BUILD-INFO.txt"
+          cp "$APK" "$GITHUB_WORKSPACE/output/M327-PLUS-0.9.12-ITERACION-60-debug.apk"
+          sha256sum "$GITHUB_WORKSPACE/output/M327-PLUS-0.9.12-ITERACION-60-debug.apk" > "$GITHUB_WORKSPACE/output/SHA256.txt"
 
-      - name: Publicar APK y comprobantes
+      - name: Publicar APK
         uses: actions/upload-artifact@v4
         with:
-          name: M327-PLUS-ITERACION-08-APK-${{ github.run_number }}
+          name: M327-PLUS-0.9.12-ITERACION-60-debug
           path: output/*
           if-no-files-found: error
-          retention-days: 14

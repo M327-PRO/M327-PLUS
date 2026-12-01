@@ -1,56 +1,67 @@
-name: M327 PLUS - Iteracion 80 (rama de pruebas)
+name: M327 PLUS - Iteracion 80
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - prueba-m327-plus-iteration-15
+      - main
     paths:
-      - 'build-iteracion-80.yml'
-      - 'M327-PLUS-0.9.32-ITERACION-80-SPORTS-BANNER.zip'
+      - '.github/workflows/build.yml'
+      - '.github/workflows/build-iteracion-80.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: m327-plus-iteracion-80-pruebas
+  group: m327-plus-iteracion-80
   cancel-in-progress: false
 
 jobs:
   build:
-    name: Compilar APK 0.9.32 (versionCode 80)
+    name: Compilar M327 PLUS 0.9.32 (80)
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
     steps:
-      - name: Descargar repositorio de la rama actual
+      - name: Descargar workflow desde main
         uses: actions/checkout@v4
         with:
+          ref: main
+          path: workflow-source
+          fetch-depth: 1
+
+      - name: Descargar proyecto y ZIP desde la rama de pruebas
+        uses: actions/checkout@v4
+        with:
+          ref: prueba-m327-plus-iteration-15
+          path: project-source
           fetch-depth: 1
 
       - name: Validar ZIP de Iteracion 80
         shell: bash
         run: |
           set -Eeuo pipefail
-          ZIP="M327-PLUS-0.9.32-ITERACION-80-SPORTS-BANNER.zip"
+          ZIP="$GITHUB_WORKSPACE/project-source/M327-PLUS-0.9.32-ITERACION-80-SPORTS-BANNER.zip"
 
           if [[ ! -s "$ZIP" ]]; then
-            echo "::error::No se encontro $ZIP en la raiz de la rama actual: $GITHUB_REF_NAME"
+            echo "::error::No se encontro el ZIP de Iteracion 80 en la raiz de prueba-m327-plus-iteration-15."
             echo "Archivos ZIP encontrados:"
-            find . -maxdepth 2 -type f -iname '*.zip' -print
+            find "$GITHUB_WORKSPACE/project-source" -maxdepth 2 -type f -iname '*.zip' -print
             exit 1
           fi
 
           unzip -tq "$ZIP"
+          echo "ZIP valido."
 
       - name: Extraer proyecto Android
         id: project
         shell: bash
         run: |
           set -Eeuo pipefail
+          ZIP="$GITHUB_WORKSPACE/project-source/M327-PLUS-0.9.32-ITERACION-80-SPORTS-BANNER.zip"
           DEST="$RUNNER_TEMP/m327-plus-iteracion-80"
           mkdir -p "$DEST"
-          unzip -q "M327-PLUS-0.9.32-ITERACION-80-SPORTS-BANNER.zip" -d "$DEST"
+          unzip -q "$ZIP" -d "$DEST"
 
           PROJECT=""
           while IFS= read -r SETTINGS; do
@@ -62,15 +73,15 @@ jobs:
           done < <(find "$DEST" -type f -name settings.gradle.kts -print)
 
           if [[ -z "$PROJECT" ]]; then
-            echo "::error::El ZIP no contiene settings.gradle.kts y app/build.gradle.kts en un proyecto Android valido."
-            find "$DEST" -maxdepth 4 -type f | head -80
+            echo "::error::El ZIP no contiene un proyecto Android Gradle completo."
+            find "$DEST" -maxdepth 4 -type f | head -100
             exit 1
           fi
 
           echo "dir=$PROJECT" >> "$GITHUB_OUTPUT"
           echo "Proyecto encontrado: $PROJECT"
 
-      - name: Verificar identidad y version
+      - name: Verificar paquete y version
         working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
         run: |
@@ -89,20 +100,11 @@ jobs:
       - name: Configurar Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Instalar componentes Android SDK
+      - name: Instalar Android SDK 36 y Build Tools
         shell: bash
         run: |
           set -Eeuo pipefail
-          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          SDKMANAGER="$(find "$SDK/cmdline-tools" -type f -name sdkmanager -print | sort -V | tail -n 1)"
-          if [[ -z "$SDKMANAGER" ]]; then
-            echo "::error::No se encontro sdkmanager."
-            exit 1
-          fi
-          yes | "$SDKMANAGER" --sdk_root="$SDK" --licenses >/dev/null || true
-          "$SDKMANAGER" --sdk_root="$SDK" --install 'platform-tools' 'platforms;android-36' 'build-tools;36.0.0'
-          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
       - name: Configurar Gradle 8.13
         uses: gradle/actions/setup-gradle@v4
@@ -116,19 +118,19 @@ jobs:
           set -Eeuo pipefail
           gradle --no-daemon --stacktrace --max-workers=2 clean :app:assembleDebug
 
-      - name: Verificar APK generado
+      - name: Verificar APK y preparar archivos
         working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
         run: |
           set -Eeuo pipefail
           APK="app/build/outputs/apk/debug/app-debug.apk"
           if [[ ! -s "$APK" ]]; then
-            echo "::error::Gradle termino sin generar el APK esperado."
+            echo "::error::No se encontro app-debug.apk."
             exit 1
           fi
 
-          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt -print | sort -V | tail -n 1)"
-          if [[ -z "$AAPT" ]]; then
+          AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          if [[ ! -x "$AAPT" ]]; then
             echo "::error::No se encontro aapt."
             exit 1
           fi
@@ -141,7 +143,7 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/output"
           cp "$APK" "$GITHUB_WORKSPACE/output/M327-PLUS-0.9.32-ITERACION-80-debug.apk"
           sha256sum "$GITHUB_WORKSPACE/output/M327-PLUS-0.9.32-ITERACION-80-debug.apk" > "$GITHUB_WORKSPACE/output/SHA256.txt"
-          printf 'M327 PLUS\nVersion: 0.9.32\nversionCode: 80\nRama: %s\n' "$GITHUB_REF_NAME" > "$GITHUB_WORKSPACE/output/BUILD-INFO.txt"
+          printf 'M327 PLUS\nVersion: 0.9.32\nversionCode: 80\nFuente: prueba-m327-plus-iteration-15\n' > "$GITHUB_WORKSPACE/output/BUILD-INFO.txt"
 
       - name: Publicar APK como artefacto
         uses: actions/upload-artifact@v4

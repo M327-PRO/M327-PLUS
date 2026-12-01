@@ -1,17 +1,17 @@
-name: M327 PLUS - Iteración 52 Sports Logos (reintento)
+name: M327 PLUS - Iteración 53 Sports Hub
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - 'M327-PLUS-0.9.4-ITERACION-52-SPORTS-LOGOS-REEMPAQUETADO.zip'
+      - 'M327-PLUS-0.9.5-ITERACION-53-SPORTS-HUB-AGENDA-FAVORITOS.zip'
       - '.github/workflows/build.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: m327-plus-iter52-sports-retry-${{ github.ref }}
+  group: m327-plus-iter53-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -22,46 +22,40 @@ jobs:
       - name: Descargar repositorio
         uses: actions/checkout@v4
 
-      - name: Diagnosticar, validar ZIP y extraer proyecto
+      - name: Validar ZIP y extraer proyecto
         id: project
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="$GITHUB_WORKSPACE/M327-PLUS-0.9.4-ITERACION-52-SPORTS-LOGOS-REEMPAQUETADO.zip"
-          echo "Buscando ZIP: $ZIP"
+          ZIP="$GITHUB_WORKSPACE/M327-PLUS-0.9.5-ITERACION-53-SPORTS-HUB-AGENDA-FAVORITOS.zip"
           if [[ ! -s "$ZIP" ]]; then
-            echo "ERROR: No se encontró el ZIP en la raíz del repositorio. Archivos disponibles:"
-            find "$GITHUB_WORKSPACE" -maxdepth 2 -type f -printf '%P (%s bytes)\n' | sort
+            echo "::error::No se encontró $ZIP. Archivos ZIP disponibles:"
+            find "$GITHUB_WORKSPACE" -maxdepth 2 -type f -iname '*.zip' -print
             exit 1
           fi
           unzip -t "$ZIP"
-          DEST="$RUNNER_TEMP/m327-iter52-sports"
+          DEST="$RUNNER_TEMP/m327-iter53"
           mkdir -p "$DEST"
           unzip -q "$ZIP" -d "$DEST"
-          PROJECT="$(find "$DEST" -type f -name settings.gradle.kts -printf '%h\n' | head -1)"
-          if [[ -z "$PROJECT" ]]; then
-            echo "ERROR: El ZIP no contiene settings.gradle.kts. Contenido extraído:"
-            find "$DEST" -maxdepth 4 -type f -printf '%P\n' | head -200
-            exit 1
-          fi
-          echo "Proyecto encontrado en: $PROJECT"
+          PROJECT="$(find "$DEST" -type f -name settings.gradle.kts -printf '%h\n' | while read d; do
+            if [[ -s "$d/app/build.gradle.kts" && -s "$d/app/src/main/java/com/m327/plus/MainActivity.kt" ]]; then echo "$d"; break; fi
+          done)"
+          test -n "$PROJECT"
           echo "dir=$PROJECT" >> "$GITHUB_OUTPUT"
 
-      - name: Validar versión, tarjetas y carga de iconos
+      - name: Validar versión y módulos Sports
         working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
         run: |
           set -euo pipefail
-          grep -Fq 'versionCode = 48' app/build.gradle.kts
-          grep -Fq 'versionName = "0.9.4"' app/build.gradle.kts
-          grep -Fq 'ITERATION_52_SPORTS_CARDS_LOGOS' app/src/main/java/com/m327/plus/SportsDashboard.kt
-          grep -Fq 'stream_icon' app/src/main/java/com/m327/plus/data/XtreamApi.kt
-          grep -Fq 'resolveSportsLogoUrl' app/src/main/java/com/m327/plus/SportsDashboard.kt
-          grep -Fq 'setRequestProperty("User-Agent"' app/src/main/java/com/m327/plus/SportsDashboard.kt
-          grep -Fq 'Recordarme' app/src/main/java/com/m327/plus/SportsDashboard.kt
-          grep -Fq 'EventState.LIVE -> EventGreen' app/src/main/java/com/m327/plus/SportsDashboard.kt
-          grep -Fq 'EventState.FINISHED -> EventRed' app/src/main/java/com/m327/plus/SportsDashboard.kt
-          grep -Fq 'eventAt - 15 * 60 * 1000L' app/src/main/java/com/m327/plus/SportsDashboard.kt
+          grep -q 'versionCode = 49' app/build.gradle.kts
+          grep -q 'versionName = "0.9.5"' app/build.gradle.kts
+          grep -q 'ITERATION_53_SPORTS_HUB_AGENDA_FAVORITES' app/src/main/java/com/m327/plus/SportsDashboard.kt
+          grep -q 'MI AGENDA DEPORTIVA' app/src/main/java/com/m327/plus/SportsDashboard.kt
+          grep -q 'CANALES FAVORITOS' app/src/main/java/com/m327/plus/SportsDashboard.kt
+          grep -q 'Recordarme' app/src/main/java/com/m327/plus/SportsDashboard.kt
+          grep -q 'SportsReminderReceiver' app/src/main/AndroidManifest.xml
+          echo "Validación estática completada."
 
       - name: Configurar Java 17
         uses: actions/setup-java@v4
@@ -72,7 +66,7 @@ jobs:
       - name: Configurar Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Instalar Android SDK 36
+      - name: Instalar SDK 36
         shell: bash
         run: |
           set -euo pipefail
@@ -94,7 +88,7 @@ jobs:
         shell: bash
         run: gradle --no-daemon --max-workers=2 --stacktrace clean :app:assembleDebug
 
-      - name: Verificar APK generado
+      - name: Verificar APK y publicar
         working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
         run: |
@@ -102,18 +96,16 @@ jobs:
           APK='app/build/outputs/apk/debug/app-debug.apk'
           test -s "$APK"
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)"
-          test -n "$AAPT"
-          "$AAPT" dump badging "$APK" > "$RUNNER_TEMP/apk-badging.txt"
-          grep -Fq "versionCode='48'" "$RUNNER_TEMP/apk-badging.txt"
-          grep -Fq "versionName='0.9.4'" "$RUNNER_TEMP/apk-badging.txt"
+          "$AAPT" dump badging "$APK" | tee "$RUNNER_TEMP/badging.txt"
+          grep -q "versionCode='49'" "$RUNNER_TEMP/badging.txt"
+          grep -q "versionName='0.9.5'" "$RUNNER_TEMP/badging.txt"
           mkdir -p "$GITHUB_WORKSPACE/output"
-          cp "$APK" "$GITHUB_WORKSPACE/output/M327-PLUS-0.9.4-ITERACION-52-SPORTS-debug.apk"
-          sha256sum "$GITHUB_WORKSPACE/output/M327-PLUS-0.9.4-ITERACION-52-SPORTS-debug.apk" > "$GITHUB_WORKSPACE/output/SHA256.txt"
+          cp "$APK" "$GITHUB_WORKSPACE/output/M327-PLUS-0.9.5-ITERACION-53-debug.apk"
+          sha256sum "$GITHUB_WORKSPACE/output/M327-PLUS-0.9.5-ITERACION-53-debug.apk" > "$GITHUB_WORKSPACE/output/SHA256.txt"
 
       - name: Publicar APK
         uses: actions/upload-artifact@v4
         with:
-          name: M327-PLUS-0.9.4-ITERACION-52-SPORTS
+          name: M327-PLUS-0.9.5-ITERACION-53-debug
           path: output/*
           if-no-files-found: error
-          retention-days: 14

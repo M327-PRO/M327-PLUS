@@ -1,14 +1,14 @@
-name: M327 PLUS - Iteración 49 Kids estrenos
+name: M327 PLUS - Iteración 50 Recordatorios 15 minutos
 on:
   workflow_dispatch:
   push:
     paths:
-      - 'M327-PLUS-0.9.1-ITERACION-49-KIDS-ESTRENOS.zip'
-      - '.github/workflows/build-iteracion-49-kids.yml'
+      - 'M327-PLUS-0.9.2-ITERACION-50-RECORDATORIOS-15-MIN.zip'
+      - '.github/workflows/build-iteracion-50-recordatorios.yml'
 permissions:
   contents: read
 concurrency:
-  group: m327-plus-iter49-${{ github.ref }}
+  group: m327-plus-iter50-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   build:
@@ -21,10 +21,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="$GITHUB_WORKSPACE/M327-PLUS-0.9.1-ITERACION-49-KIDS-ESTRENOS.zip"
+          ZIP="$GITHUB_WORKSPACE/M327-PLUS-0.9.2-ITERACION-50-RECORDATORIOS-15-MIN.zip"
           test -s "$ZIP"
           unzip -t "$ZIP"
-          DEST="$RUNNER_TEMP/m327-iter49-source"
+          DEST="$RUNNER_TEMP/m327-iter50-source"
           mkdir -p "$DEST"
           unzip -q "$ZIP" -d "$DEST"
           PROJECT="$(find "$DEST" -type f -name settings.gradle.kts -printf '%h\n' | head -1)"
@@ -35,11 +35,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          grep -q 'versionCode = 45' app/build.gradle.kts
-          grep -q 'versionName = "0.9.1"' app/build.gradle.kts
+          grep -q 'versionCode = 46' app/build.gradle.kts
+          grep -q 'versionName = "0.9.2"' app/build.gradle.kts
           grep -q 'M327PLUS_ITERATION49_KIDS_PREMIERES_DYNAMIC_BANNER' app/src/main/java/com/m327/plus/MainActivity.kt
           grep -q 'n.contains("estreno") && n.contains("kids")' app/src/main/java/com/m327/plus/MainActivity.kt
           grep -q 'KidsPremieresScreen' app/src/main/java/com/m327/plus/MainActivity.kt
+          grep -q 'eventAt - 15 \* 60 \* 1000L' app/src/main/java/com/m327/plus/SportsDashboard.kt
+          grep -q '15 minutos antes' app/src/main/java/com/m327/plus/SportsReminderScheduler.kt
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -70,13 +72,13 @@ jobs:
           test -s "$APK"
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)"
           "$AAPT" dump badging "$APK" | tee "$RUNNER_TEMP/badging.txt"
-          grep -q "versionCode='45'" "$RUNNER_TEMP/badging.txt"
-          grep -q "versionName='0.9.1'" "$RUNNER_TEMP/badging.txt"
+          grep -q "versionCode='46'" "$RUNNER_TEMP/badging.txt"
+          grep -q "versionName='0.9.2'" "$RUNNER_TEMP/badging.txt"
           mkdir -p "$GITHUB_WORKSPACE/output"
-          cp "$APK" "$GITHUB_WORKSPACE/output/M327-PLUS-0.9.1-ITERACION-49-debug.apk"
-          sha256sum "$GITHUB_WORKSPACE/output/M327-PLUS-0.9.1-ITERACION-49-debug.apk" > "$GITHUB_WORKSPACE/output/SHA256.txt"
+          cp "$APK" "$GITHUB_WORKSPACE/output/M327-PLUS-0.9.2-ITERACION-50-debug.apk"
+          sha256sum "$GITHUB_WORKSPACE/output/M327-PLUS-0.9.2-ITERACION-50-debug.apk" > "$GITHUB_WORKSPACE/output/SHA256.txt"
       - uses: actions/upload-artifact@v4
         with:
-          name: M327-PLUS-0.9.1-ITERACION-49-debug
+          name: M327-PLUS-0.9.2-ITERACION-50-debug
           path: output/*
           if-no-files-found: error

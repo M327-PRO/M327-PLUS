@@ -32,7 +32,7 @@ jobs:
         run: |
           set -Eeuo pipefail
 
-          ZIP="$GITHUB_WORKSPACE/M327-PLUS-0.9.28-ITERACION-76-SPORTS-BANNER.zip"
+          ZIP="$GITHUB_WORKSPACE/M327-PLUS-0.9.28-ITERACION-76-SPORTS-BANNER-CORREGIDO.zip"
 
           if [[ ! -s "$ZIP" ]]; then
             echo "::error::No se encontró el ZIP esperado."

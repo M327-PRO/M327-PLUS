@@ -1,8 +1,7 @@
-name: M327 PLUS - Iteracion 76 SPORTS BANNER BUILD
+name: M327 PLUS - Iteracion 76 SPORTS BANNER
 
 on:
   workflow_dispatch:
-
   push:
     branches:
       - prueba-m327-plus-iteration-15
@@ -19,156 +18,112 @@ concurrency:
 
 jobs:
   build:
-    name: Build M327 PLUS 0.9.28
+    name: Build M327 PLUS 0.9.28 (76)
     runs-on: ubuntu-latest
     timeout-minutes: 60
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Locate and extract project ZIP
+      - name: Locate and validate Iteration 76 ZIP
         id: project
         shell: bash
         run: |
-          set -euo pipefail
-
+          set -Eeuo pipefail
           ZIP="$GITHUB_WORKSPACE/M327-PLUS-0.9.28-ITERACION-76-SPORTS-BANNER.zip"
-
           if [[ ! -s "$ZIP" ]]; then
-            echo "ERROR: No se encuentra el ZIP."
-            echo "ZIP disponibles:"
-            find "$GITHUB_WORKSPACE" -maxdepth 2 -type f -iname '*.zip'
+            echo "::error::Missing expected ZIP: $(basename "$ZIP")"
+            echo "ZIP files in repository:"
+            find "$GITHUB_WORKSPACE" -maxdepth 2 -type f -iname '*.zip' -printf '%p\\n' || true
             exit 1
           fi
-
-          unzip -t "$ZIP"
-
-          DEST="$RUNNER_TEMP/m327-iteration-76"
+          unzip -tq "$ZIP"
+          DEST="$RUNNER_TEMP/m327-plus-iteration-76"
           mkdir -p "$DEST"
-
           unzip -q "$ZIP" -d "$DEST"
-
-          PROJECT="$(find "$DEST" -type f -name settings.gradle.kts -printf '%h\n' | head -n 1)"
-
+          PROJECT=""
+          while IFS= read -r SETTINGS; do
+            CANDIDATE="$(dirname "$SETTINGS")"
+            if [[ -s "$CANDIDATE/app/build.gradle.kts" && -s "$CANDIDATE/app/src/main/AndroidManifest.xml" ]]; then
+              PROJECT="$CANDIDATE"
+              break
+            fi
+          done < <(find "$DEST" -type f -name settings.gradle.kts -print)
           if [[ -z "$PROJECT" ]]; then
-            echo "ERROR: No se encontró settings.gradle.kts"
+            echo '::error::No complete Android Gradle project found in ZIP.'
+            find "$DEST" -maxdepth 5 -type f | head -100 || true
             exit 1
           fi
-
-          if [[ ! -s "$PROJECT/app/build.gradle.kts" ]]; then
-            echo "ERROR: No se encontró app/build.gradle.kts"
-            exit 1
-          fi
-
-          echo "Proyecto encontrado: $PROJECT"
           echo "dir=$PROJECT" >> "$GITHUB_OUTPUT"
+          echo "Project root: $PROJECT"
 
-      - name: Verify project version
+      - name: Verify version and SPORTS source
         working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
         run: |
-          set -euo pipefail
-
+          set -Eeuo pipefail
           grep -Fq 'versionCode = 76' app/build.gradle.kts
           grep -Fq 'versionName = "0.9.28"' app/build.gradle.kts
-
           test -s app/src/main/java/com/m327/plus/sports/SportsEngine.kt
+          test -s app/src/main/java/com/m327/plus/SportsDashboard.kt
+          echo 'Iteration 76 source and version verified.'
 
-          echo "Version 0.9.28 verificada."
-          echo "Iteracion 76 verificada."
-
-      - name: Setup Java 17
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android SDK
+      - name: Set up Android SDK
         uses: android-actions/setup-android@v4
 
       - name: Install Android SDK packages
         shell: bash
         run: |
-          set -euo pipefail
-
+          set -Eeuo pipefail
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-
-          SDKMANAGER="$(find "$SDK/cmdline-tools" -type f -name sdkmanager | sort | tail -1)"
-
+          SDKMANAGER="$(find "$SDK/cmdline-tools" -type f -name sdkmanager -print | sort -V | tail -n 1)"
           if [[ -z "$SDKMANAGER" ]]; then
-            echo "ERROR: No se encontró sdkmanager."
+            echo "::error::sdkmanager not found under $SDK/cmdline-tools"
             exit 1
           fi
-
           yes | "$SDKMANAGER" --sdk_root="$SDK" --licenses >/dev/null || true
-
-          "$SDKMANAGER" --sdk_root="$SDK" \
-            --install \
-            'platform-tools' \
-            'platforms;android-36' \
-            'build-tools;36.0.0'
-
+          "$SDKMANAGER" --sdk_root="$SDK" --install 'platform-tools' 'platforms;android-36' 'build-tools;36.0.0'
           echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
 
-      - name: Setup Gradle
+      - name: Set up Gradle 8.13
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
 
-      - name: Build APK
+      - name: Build debug APK
+        working-directory: ${{ steps.project.outputs.dir }}
+        shell: bash
+        run: gradle --no-daemon --stacktrace --max-workers=2 clean :app:assembleDebug
+
+      - name: Verify APK identity and checksum
         working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
         run: |
-          set -euo pipefail
-
-          gradle --no-daemon \
-            --max-workers=2 \
-            --stacktrace \
-            clean :app:assembleDebug
-
-      - name: Verify APK
-        working-directory: ${{ steps.project.outputs.dir }}
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          APK="app/build/outputs/apk/debug/app-debug.apk"
-
-          if [[ ! -s "$APK" ]]; then
-            echo "ERROR: No se generó el APK."
-            exit 1
-          fi
-
-          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)"
-
-          "$AAPT" dump badging "$APK" > "$RUNNER_TEMP/apk-info.txt"
-
-          grep -Fq "versionCode='76'" "$RUNNER_TEMP/apk-info.txt"
-          grep -Fq "versionName='0.9.28'" "$RUNNER_TEMP/apk-info.txt"
-
-          echo "APK verificado correctamente."
-          cat "$RUNNER_TEMP/apk-info.txt" | head -5
-
-      - name: Prepare APK artifact
-        working-directory: ${{ steps.project.outputs.dir }}
-        shell: bash
-        run: |
-          set -euo pipefail
-
+          set -Eeuo pipefail
+          APK='app/build/outputs/apk/debug/app-debug.apk'
+          test -s "$APK"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt -print | sort -V | tail -n 1)"
+          test -n "$AAPT"
+          "$AAPT" dump badging "$APK" > "$RUNNER_TEMP/apk-badging.txt"
+          grep -Fq "package: name='com.m327.plus'" "$RUNNER_TEMP/apk-badging.txt"
+          grep -Fq "versionCode='76'" "$RUNNER_TEMP/apk-badging.txt"
+          grep -Fq "versionName='0.9.28'" "$RUNNER_TEMP/apk-badging.txt"
           mkdir -p "$GITHUB_WORKSPACE/output"
+          cp "$APK" "$GITHUB_WORKSPACE/output/M327-PLUS-0.9.28-ITERACION-76-debug.apk"
+          sha256sum "$GITHUB_WORKSPACE/output/M327-PLUS-0.9.28-ITERACION-76-debug.apk" > "$GITHUB_WORKSPACE/output/SHA256.txt"
+          printf 'Source ZIP: M327-PLUS-0.9.28-ITERACION-76-SPORTS-BANNER.zip\\nCommit: %s\\n' "$GITHUB_SHA" > "$GITHUB_WORKSPACE/output/BUILD-INFO.txt"
 
-          cp app/build/outputs/apk/debug/app-debug.apk \
-            "$GITHUB_WORKSPACE/output/M327-PLUS-0.9.28-ITERACION-76.apk"
-
-          sha256sum "$GITHUB_WORKSPACE/output/M327-PLUS-0.9.28-ITERACION-76.apk" \
-            > "$GITHUB_WORKSPACE/output/SHA256.txt"
-
-      - name: Upload APK
+      - name: Upload APK and build evidence
         uses: actions/upload-artifact@v4
         with:
-          name: M327-PLUS-0.9.28-ITERACION-76
+          name: M327-PLUS-0.9.28-ITERACION-76-debug
           path: output/*
           if-no-files-found: error
           retention-days: 14

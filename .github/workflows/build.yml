@@ -1,17 +1,17 @@
-name: M327 PLUS - Iteración 50 Banner Kids Corregido
+name: M327 PLUS - Iteración 52 Sports Tarjetas y Logos del Panel
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - 'M327-PLUS-0.9.2-ITERACION-50-KIDS-BANNER-CORREGIDO.zip'
+      - 'M327-PLUS-0.9.4-ITERACION-52-SPORTS-TARJETAS-LOGOS.zip'
       - '.github/workflows/build.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: m327-plus-iter50-kids-${{ github.ref }}
+  group: m327-plus-iter52-sports-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -27,40 +27,32 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="$GITHUB_WORKSPACE/M327-PLUS-0.9.2-ITERACION-50-KIDS-BANNER-CORREGIDO.zip"
+          ZIP="$GITHUB_WORKSPACE/M327-PLUS-0.9.4-ITERACION-52-SPORTS-TARJETAS-LOGOS.zip"
           test -s "$ZIP"
           unzip -t "$ZIP"
-          DEST="$RUNNER_TEMP/m327-iter50-kids-corregido"
+          DEST="$RUNNER_TEMP/m327-iter52-sports"
           mkdir -p "$DEST"
           unzip -q "$ZIP" -d "$DEST"
           PROJECT="$(find "$DEST" -type f -name settings.gradle.kts -printf '%h\n' | head -1)"
           test -n "$PROJECT"
           echo "dir=$PROJECT" >> "$GITHUB_OUTPUT"
 
-      - name: Validar integración Kids y corrección Compose
+      - name: Validar versión, tarjetas y carga de iconos
         working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
         run: |
           set -euo pipefail
-          grep -Fq 'versionCode = 46' app/build.gradle.kts
-          grep -Fq 'versionName = "0.9.2"' app/build.gradle.kts
-          grep -Fq 'M327PLUS_ITERATION50_KIDS_CINEMATIC_RANDOM_PREMIERES_BANNER_20261201' app/src/main/java/com/m327/plus/MainActivity.kt
-          grep -Fq 'normalized.contains("estreno") && normalized.contains("kids")' app/src/main/java/com/m327/plus/MainActivity.kt
-          grep -Fq 'catalogStore.categoryPreview' app/src/main/java/com/m327/plus/MainActivity.kt
-          grep -Fq 'kidsItems = fetched.distinctBy { it.id }.shuffled()' app/src/main/java/com/m327/plus/MainActivity.kt
-          grep -Fq 'KidsPremieresScreen' app/src/main/java/com/m327/plus/MainActivity.kt
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path('app/src/main/java/com/m327/plus/MainActivity.kt')
-          lines = p.read_text(encoding='utf-8').splitlines()
-          target = 'private fun CatalogSection('
-          indexes = [i for i, line in enumerate(lines) if target in line]
-          if not indexes:
-              raise SystemExit('No se encontró CatalogSection')
-          if not any(i > 0 and lines[i-1].strip() == '@Composable' for i in indexes):
-              raise SystemExit('CatalogSection debe llevar @Composable inmediatamente antes de la declaración')
-          print('Validación @Composable: correcta')
-          PY
+          grep -Fq 'versionCode = 48' app/build.gradle.kts
+          grep -Fq 'versionName = "0.9.4"' app/build.gradle.kts
+          grep -Fq 'ITERATION_52_SPORTS_CARDS_LOGOS' app/src/main/java/com/m327/plus/SportsDashboard.kt
+          grep -Fq 'stream_icon' app/src/main/java/com/m327/plus/data/XtreamApi.kt
+          grep -Fq 'resolveSportsLogoUrl' app/src/main/java/com/m327/plus/SportsDashboard.kt
+          grep -Fq 'setRequestProperty("User-Agent"' app/src/main/java/com/m327/plus/SportsDashboard.kt
+          grep -Fq 'URLs de logo: $channelsWithLogos/${events.size}' app/src/main/java/com/m327/plus/SportsDashboard.kt
+          grep -Fq 'Recordarme' app/src/main/java/com/m327/plus/SportsDashboard.kt
+          grep -Fq 'EventState.LIVE -> EventGreen' app/src/main/java/com/m327/plus/SportsDashboard.kt
+          grep -Fq 'EventState.FINISHED -> EventRed' app/src/main/java/com/m327/plus/SportsDashboard.kt
+          grep -Fq 'eventAt - 15 * 60 * 1000L' app/src/main/java/com/m327/plus/SportsDashboard.kt
 
       - name: Configurar Java 17
         uses: actions/setup-java@v4
@@ -104,16 +96,16 @@ jobs:
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)"
           test -n "$AAPT"
           "$AAPT" dump badging "$APK" > "$RUNNER_TEMP/apk-badging.txt"
-          grep -Fq "versionCode='46'" "$RUNNER_TEMP/apk-badging.txt"
-          grep -Fq "versionName='0.9.2'" "$RUNNER_TEMP/apk-badging.txt"
+          grep -Fq "versionCode='48'" "$RUNNER_TEMP/apk-badging.txt"
+          grep -Fq "versionName='0.9.4'" "$RUNNER_TEMP/apk-badging.txt"
           mkdir -p "$GITHUB_WORKSPACE/output"
-          cp "$APK" "$GITHUB_WORKSPACE/output/M327-PLUS-0.9.2-ITERACION-50-KIDS-debug.apk"
-          sha256sum "$GITHUB_WORKSPACE/output/M327-PLUS-0.9.2-ITERACION-50-KIDS-debug.apk" > "$GITHUB_WORKSPACE/output/SHA256.txt"
+          cp "$APK" "$GITHUB_WORKSPACE/output/M327-PLUS-0.9.4-ITERACION-52-SPORTS-debug.apk"
+          sha256sum "$GITHUB_WORKSPACE/output/M327-PLUS-0.9.4-ITERACION-52-SPORTS-debug.apk" > "$GITHUB_WORKSPACE/output/SHA256.txt"
 
       - name: Publicar APK
         uses: actions/upload-artifact@v4
         with:
-          name: M327-PLUS-0.9.2-ITERACION-50-KIDS-CORREGIDO
+          name: M327-PLUS-0.9.4-ITERACION-52-SPORTS
           path: output/*
           if-no-files-found: error
           retention-days: 14

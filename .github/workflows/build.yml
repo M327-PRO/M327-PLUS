@@ -1,68 +1,55 @@
-name: M327 PLUS - Iteración 54 Sports Diseño Maestro
+name: M327 PLUS - Iteración 55 Sports Tarjetas Compactas
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - 'M327-PLUS-0.9.6-ITERACION-54-SPORTS-DISENO-MAESTRO.zip'
+      - 'M327-PLUS-0.9.7-ITERACION-55-SPORTS-TARJETAS-COMPACTAS.zip'
       - '.github/workflows/build.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: m327-plus-iter54-${{ github.ref }}
+  group: m327-plus-iter55-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 60
-
     steps:
       - name: Descargar repositorio
         uses: actions/checkout@v4
 
-      - name: Validar ZIP y extraer proyecto
+      - name: Extraer y validar proyecto
         id: project
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="$GITHUB_WORKSPACE/M327-PLUS-0.9.6-ITERACION-54-SPORTS-DISENO-MAESTRO.zip"
+          ZIP="$GITHUB_WORKSPACE/M327-PLUS-0.9.7-ITERACION-55-SPORTS-TARJETAS-COMPACTAS.zip"
           test -s "$ZIP"
           unzip -t "$ZIP"
-
-          DEST="$RUNNER_TEMP/m327-iter54"
+          DEST="$RUNNER_TEMP/m327-iter55"
           mkdir -p "$DEST"
           unzip -q "$ZIP" -d "$DEST"
-
           PROJECT="$(find "$DEST" -type f -name settings.gradle.kts -printf '%h\n' | while read d; do
             if [[ -s "$d/app/build.gradle.kts" && -s "$d/app/src/main/java/com/m327/plus/SportsDashboard.kt" ]]; then
-              echo "$d"
-              break
+              echo "$d"; break
             fi
           done)"
-
           test -n "$PROJECT"
           echo "dir=$PROJECT" >> "$GITHUB_OUTPUT"
 
-      - name: Validar diseño Sports y funciones
+      - name: Validar versión y tarjetas compactas
         working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
         run: |
           set -euo pipefail
-
-          grep -q 'versionCode = 50' app/build.gradle.kts
-          grep -q 'versionName = "0.9.6"' app/build.gradle.kts
-          grep -q 'ITERATION_54_SPORTS_MASTER_DESIGN' app/src/main/java/com/m327/plus/SportsDashboard.kt
-          grep -q 'PRÓXIMO EVENTO' app/src/main/java/com/m327/plus/SportsDashboard.kt
-          grep -q 'EN VIVO' app/src/main/java/com/m327/plus/SportsDashboard.kt
-          grep -q 'FINALIZADO' app/src/main/java/com/m327/plus/SportsDashboard.kt
-          grep -q 'Recordarme' app/src/main/java/com/m327/plus/SportsDashboard.kt
-          grep -q 'MI AGENDA DEPORTIVA' app/src/main/java/com/m327/plus/SportsDashboard.kt
-          grep -q 'CANALES FAVORITOS' app/src/main/java/com/m327/plus/SportsDashboard.kt
-          grep -q 'SportsReminderReceiver' app/src/main/AndroidManifest.xml
-
+          grep -Fq 'versionCode = 51' app/build.gradle.kts
+          grep -Fq 'versionName = "0.9.7"' app/build.gradle.kts
+          grep -Fq 'ITERATION_55_SPORTS_COMPACT_CARDS' app/src/main/java/com/m327/plus/SportsDashboard.kt
+          grep -Fq 'eventCardWidth' app/src/main/java/com/m327/plus/SportsDashboard.kt
           echo 'Validación estática completada.'
 
       - name: Configurar Java 17
@@ -78,19 +65,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           SDKMANAGER="$(find "$SDK/cmdline-tools" -type f -name sdkmanager | sort | tail -1)"
-
           test -n "$SDKMANAGER"
-
           yes | "$SDKMANAGER" --sdk_root="$SDK" --licenses >/dev/null || true
-
-          "$SDKMANAGER" --sdk_root="$SDK" --install \
-            'platform-tools' \
-            'platforms;android-36' \
-            'build-tools;36.0.0'
-
+          "$SDKMANAGER" --sdk_root="$SDK" --install 'platform-tools' 'platforms;android-36' 'build-tools;36.0.0'
           echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
 
@@ -101,7 +80,6 @@ jobs:
 
       - name: Compilar APK Debug
         working-directory: ${{ steps.project.outputs.dir }}
-        shell: bash
         run: gradle --no-daemon --max-workers=2 --stacktrace clean :app:assembleDebug
 
       - name: Verificar APK y publicar
@@ -109,27 +87,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
           APK='app/build/outputs/apk/debug/app-debug.apk'
           test -s "$APK"
-
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)"
-
           "$AAPT" dump badging "$APK" | tee "$RUNNER_TEMP/badging.txt"
-
-          grep -q "versionCode='50'" "$RUNNER_TEMP/badging.txt"
-          grep -q "versionName='0.9.6'" "$RUNNER_TEMP/badging.txt"
-
+          grep -Fq "versionCode='51'" "$RUNNER_TEMP/badging.txt"
+          grep -Fq "versionName='0.9.7'" "$RUNNER_TEMP/badging.txt"
           mkdir -p "$GITHUB_WORKSPACE/output"
-
-          cp "$APK" "$GITHUB_WORKSPACE/output/M327-PLUS-0.9.6-ITERACION-54-debug.apk"
-
-          sha256sum "$GITHUB_WORKSPACE/output/M327-PLUS-0.9.6-ITERACION-54-debug.apk" \
-            > "$GITHUB_WORKSPACE/output/SHA256.txt"
+          cp "$APK" "$GITHUB_WORKSPACE/output/M327-PLUS-0.9.7-ITERACION-55-debug.apk"
+          sha256sum "$GITHUB_WORKSPACE/output/M327-PLUS-0.9.7-ITERACION-55-debug.apk" > "$GITHUB_WORKSPACE/output/SHA256.txt"
 
       - name: Publicar APK
         uses: actions/upload-artifact@v4
         with:
-          name: M327-PLUS-0.9.6-ITERACION-54-debug
+          name: M327-PLUS-0.9.7-ITERACION-55-debug
           path: output/*
           if-no-files-found: error

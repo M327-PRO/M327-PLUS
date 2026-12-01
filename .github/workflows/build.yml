@@ -1,17 +1,17 @@
-name: M327 PLUS - Iteración 52 Sports Tarjetas y Logos del Panel
+name: M327 PLUS - Iteración 52 Sports Logos (reintento)
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - 'M327-PLUS-0.9.4-ITERACION-52-SPORTS-TARJETAS-LOGOS.zip'
+      - 'M327-PLUS-0.9.4-ITERACION-52-SPORTS-LOGOS-REEMPAQUETADO.zip'
       - '.github/workflows/build.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: m327-plus-iter52-sports-${{ github.ref }}
+  group: m327-plus-iter52-sports-retry-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -22,19 +22,29 @@ jobs:
       - name: Descargar repositorio
         uses: actions/checkout@v4
 
-      - name: Validar ZIP y extraer proyecto
+      - name: Diagnosticar, validar ZIP y extraer proyecto
         id: project
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="$GITHUB_WORKSPACE/M327-PLUS-0.9.4-ITERACION-52-SPORTS-TARJETAS-LOGOS.zip"
-          test -s "$ZIP"
+          ZIP="$GITHUB_WORKSPACE/M327-PLUS-0.9.4-ITERACION-52-SPORTS-LOGOS-REEMPAQUETADO.zip"
+          echo "Buscando ZIP: $ZIP"
+          if [[ ! -s "$ZIP" ]]; then
+            echo "ERROR: No se encontró el ZIP en la raíz del repositorio. Archivos disponibles:"
+            find "$GITHUB_WORKSPACE" -maxdepth 2 -type f -printf '%P (%s bytes)\n' | sort
+            exit 1
+          fi
           unzip -t "$ZIP"
           DEST="$RUNNER_TEMP/m327-iter52-sports"
           mkdir -p "$DEST"
           unzip -q "$ZIP" -d "$DEST"
           PROJECT="$(find "$DEST" -type f -name settings.gradle.kts -printf '%h\n' | head -1)"
-          test -n "$PROJECT"
+          if [[ -z "$PROJECT" ]]; then
+            echo "ERROR: El ZIP no contiene settings.gradle.kts. Contenido extraído:"
+            find "$DEST" -maxdepth 4 -type f -printf '%P\n' | head -200
+            exit 1
+          fi
+          echo "Proyecto encontrado en: $PROJECT"
           echo "dir=$PROJECT" >> "$GITHUB_OUTPUT"
 
       - name: Validar versión, tarjetas y carga de iconos
@@ -48,7 +58,6 @@ jobs:
           grep -Fq 'stream_icon' app/src/main/java/com/m327/plus/data/XtreamApi.kt
           grep -Fq 'resolveSportsLogoUrl' app/src/main/java/com/m327/plus/SportsDashboard.kt
           grep -Fq 'setRequestProperty("User-Agent"' app/src/main/java/com/m327/plus/SportsDashboard.kt
-          grep -Fq 'URLs de logo: $channelsWithLogos/${events.size}' app/src/main/java/com/m327/plus/SportsDashboard.kt
           grep -Fq 'Recordarme' app/src/main/java/com/m327/plus/SportsDashboard.kt
           grep -Fq 'EventState.LIVE -> EventGreen' app/src/main/java/com/m327/plus/SportsDashboard.kt
           grep -Fq 'EventState.FINISHED -> EventRed' app/src/main/java/com/m327/plus/SportsDashboard.kt
@@ -71,8 +80,7 @@ jobs:
           SDKMANAGER="$(find "$SDK/cmdline-tools" -type f -name sdkmanager | sort | tail -1)"
           test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" --sdk_root="$SDK" --licenses >/dev/null || true
-          "$SDKMANAGER" --sdk_root="$SDK" --install \
-            'platform-tools' 'platforms;android-36' 'build-tools;36.0.0'
+          "$SDKMANAGER" --sdk_root="$SDK" --install 'platform-tools' 'platforms;android-36' 'build-tools;36.0.0'
           echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
 

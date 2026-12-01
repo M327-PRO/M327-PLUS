@@ -1,0 +1,71 @@
+name: M327 PLUS - Iteracion 80
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Compilar M327 PLUS 0.9.32
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Descargar codigo de Iteracion 80
+        uses: actions/checkout@v4
+        with:
+          ref: prueba-m327-plus-iteration-15
+          fetch-depth: 1
+
+      - name: Verificar ZIP de Iteracion 80
+        run: |
+          ZIP="M327-PLUS-0.9.32-ITERACION-80-SPORTS-BANNER.zip"
+          if [ ! -f "$ZIP" ]; then
+            echo "::error::No se encontro $ZIP en la raiz de la rama de pruebas."
+            echo "Archivos ZIP disponibles:"
+            find . -maxdepth 2 -iname "*.zip" -print
+            exit 1
+          fi
+          unzip -t "$ZIP"
+
+      - name: Extraer proyecto
+        run: |
+          mkdir -p "$RUNNER_TEMP/m327-plus-80"
+          unzip -q "M327-PLUS-0.9.32-ITERACION-80-SPORTS-BANNER.zip" \
+            -d "$RUNNER_TEMP/m327-plus-80"
+
+          PROJECT=$(find "$RUNNER_TEMP/m327-plus-80" \
+            -type f -name settings.gradle.kts -printf '%h\n' | head -n 1)
+
+          if [ -z "$PROJECT" ]; then
+            echo "::error::No se encontro settings.gradle.kts"
+            exit 1
+          fi
+
+          echo "PROJECT_DIR=$PROJECT" >> "$GITHUB_ENV"
+          echo "Proyecto encontrado: $PROJECT"
+
+      - name: Configurar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Configurar Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Compilar APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --stacktrace
+
+      - name: Guardar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: M327-PLUS-0.9.32-ITERACION-80
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
